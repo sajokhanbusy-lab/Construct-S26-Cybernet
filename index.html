@@ -884,7 +884,7 @@ paint=t=>{paintPlain(t);for(let at=20+rnd(videoSeed)*15,n=0;at<dur-6;at+=50+rnd(
 if(document.createElement){
  const p=document.createElement('div');p.innerHTML=`<h3>Gemini artist (free)</h3><p>Get a key at aistudio.google.com. Choose your training folder first so drawings are saved.</p>
  <label>Gemini key (stays in this browser)<input type="password" id="gkey"></label><button id="direct">1. Draw my scenes</button> <button id="one">Redraw the scene in the preview</button> <button id="redraw">Redraw everything</button>`;
- $('make').before(p);try{$('gkey').value=localStorage.gem||''}catch{}
+ $('make').before(p);try{$('gkey').value=localStorage.gem||''}catch{} $('gkey').addEventListener('change',()=>{gemModels=null;dead.clear()});
  const go=async prep=>{const b=['direct','one','redraw','make'];for(const id of b)$(id).disabled=true;
   try{try{localStorage.gem=$('gkey').value.trim()}catch{}
    if(!pcm||!words.length)await transcribe();prep?.();try{if($('gkey').value.trim()||$('orkey').value.trim())await autoDirect();else say('No keys, so the built-in library is directing.')}catch(e){console.warn(e);say(e.message+' The library fills the rest.')}const msg=$('status').textContent;await prepare();planPieces();say(msg+' Check the preview, then make the video.')}
