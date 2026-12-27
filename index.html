@@ -573,12 +573,12 @@ async function render(){
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
  }catch(e){renderBusy=false;throw e}
  const {Muxer,FileSystemWritableFileStreamTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/+esm');
- const id=new Date().toISOString().slice(0,19).replace(/\D/g,'');
+ const id=new Date().toISOString().replace(/\D/g,'');
  const open=async n=>(await dir.getFileHandle(`${id}-${n}`,{create:true})).createWritable();
  
  await thumb(dir,open,id);
  const A={sampleRate:SR,numberOfChannels:1,bitrate:128000};
- const aac=(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',...A})).supported;
+ let aac=false;try{aac=(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',...A})).supported}catch(e){console.warn('AAC unavailable; trying Opus:',e)}
  const jobs=[['youtube',false,dur]];const lock=await navigator.wakeLock?.request('screen').catch(()=>null),began=performance.now();
  for(const [name,tall,len] of jobs){
   size(tall);const out=await open(name+'.mp4');
@@ -811,15 +811,42 @@ const flats=new Map();
 function flat(src){let c=flats.get(src);if(c)return c;const img=art.get(src);if(!img?.width)return null;c=new OffscreenCanvas(1920,1080);const g=c.getContext('2d');g.drawImage(img,0,0,1920,1080);
  g.globalCompositeOperation='source-atop';const tint=g.createLinearGradient(0,0,1920,1080);tint.addColorStop(0,'rgba(0,255,90,.09)');tint.addColorStop(1,'rgba(150,0,25,.14)');g.fillStyle=tint;g.fillRect(0,0,1920,1080);
  flats.set(src,c);if(flats.size>8)flats.delete(flats.keys().next().value);return c}
-// Gemini: the best model for the first 30 seconds, the lighter ones for the rest
-const GEM=['gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'],dead=new Set();
-async function ask(prompt,best){let busy=0;for(;;){const m=GEM.find((m,i)=>!dead.has(m)&&(best||i));
-  if(!m)throw Error('No free requests left for now. Finished drawings are saved; try again tomorrow.');
+// Discover models supported by this API key instead of relying on stale model IDs.
+let gemModels=null;
+const dead=new Set();
+async function discoverGeminiModels(){
+ if(gemModels)return gemModels;
+ const key=$('gkey').value.trim();
+ if(!key)throw Error('Add your Gemini API key to use the AI Director.');
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':key}});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(j.error?.message||'Could not retrieve Gemini models. Check the API key.');
+ const available=(j.models||[]).filter(m=>/gemini/i.test(m.name||'')&&(m.supportedGenerationMethods||[]).includes('generateContent')&&/flash/i.test(m.name||''));
+ const version=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/i);return m?Number(m[1]):0};
+ const regular=available.filter(m=>!/lite/i.test(m.name)).sort((a,b)=>version(b.name)-version(a.name));
+ const lite=available.filter(m=>/lite/i.test(m.name)).sort((a,b)=>version(b.name)-version(a.name));
+ gemModels={regular:regular.map(m=>m.name.replace(/^models\//,'')),lite:lite.map(m=>m.name.replace(/^models\//,''))};
+ if(!gemModels.regular.length&&!gemModels.lite.length)throw Error('This API key has no Gemini Flash model supporting generateContent.');
+ return gemModels;
+}
+async function ask(prompt,best){
+ let busy=0;
+ for(;;){
+  const models=await discoverGeminiModels();
+  const order=best?[...models.regular,...models.lite]:[...models.lite,...models.regular];
+  const m=order.find(name=>!dead.has(name));
+  if(!m)throw Error('No available Gemini models or quota remain. Completed drawings are saved; try another provider or retry later.');
   const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:60000}})});
-  const j=await r.json().catch(()=>({}));if(r.ok)return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+  const j=await r.json().catch(()=>({}));
+  if(r.ok)return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
   if(r.status===404||/per ?day|limit: 0\b/i.test(JSON.stringify(j))||busy>2){dead.add(m);busy=0;continue}
   if(r.status!==429&&r.status<500)throw Error(j.error?.message||'Gemini request failed');
-  busy++;const wait=parseFloat(j.error?.details?.find(d=>d.retryDelay)?.retryDelay)||30;say(`Gemini is busy. Waiting ${Math.ceil(wait)} seconds…`);await new Promise(ok=>setTimeout(ok,wait*1000+1000))}}
+  busy++;
+  const wait=parseFloat(j.error?.details?.find(d=>d.retryDelay)?.retryDelay)||20;
+  say(`Gemini is busy. Waiting ${Math.ceil(wait)} seconds…`);
+  await new Promise(ok=>setTimeout(ok,Math.min(wait,45)*1000+1000));
+ }
+}
 async function autoDirect(){
  const S=scriptSentences($('tx').value),T=sentenceTimes(),line=i=>`${i+1}. (starts ${T[i].s.toFixed(0)}s, lasts ${((T[i+1]?.s??dur)-T[i].s).toFixed(1)}s) ${S[i]}`;
  const left=()=>{const R=shotRanges();return S.map((_,i)=>i).filter(i=>!R.some(r=>T[i].s>=r.s-.05&&T[i].s<r.e-.05))};
@@ -941,9 +968,23 @@ if(typeof document!=='undefined'&&document.createElement){
  // phone: save inside the browser, then offer the files to download
  window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
  const list=document.createElement('div');$('status').after(list);const renderPlain=render;
- render=async()=>{const root=await navigator.storage.getDirectory();await root.removeEntry('videos',{recursive:true}).catch(()=>{});list.innerHTML='';const lock=await navigator.wakeLock?.request('screen').catch(()=>null);
-  await renderPlain();const d=await root.getDirectoryHandle('videos',{create:true});for await(const h of d.values()){const f=await h.getFile(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.textContent='Tap to save '+f.name;a.style.cssText='display:block;padding:16px;color:#fff';list.append(a)}
-  for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();lock?.release()};
+ render=async()=>{
+  const root=await navigator.storage.getDirectory();
+  list.innerHTML='';
+  const lock=await navigator.wakeLock?.request('screen').catch(()=>null);
+  try{
+   // Keep previous exports: each render gets a timestamped filename.
+   await renderPlain();
+   const d=await root.getDirectoryHandle('videos',{create:true});
+   for await(const h of d.values()){
+    const f=await h.getFile(),a=document.createElement('a');
+    a.href=URL.createObjectURL(f);a.download=f.name;a.textContent='Tap to save '+f.name;
+    a.style.cssText='display:block;padding:16px;color:#fff';list.append(a);
+   }
+   for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;
+   await saveBrain();
+  }finally{lock?.release()}
+ };
  $('home').click();if($('model')?.querySelector('[value=base]'))$('model').value='base';
 }
 </script>
