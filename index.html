@@ -830,22 +830,27 @@ async function discoverGeminiModels(){
  return gemModels;
 }
 async function ask(prompt,best){
- let busy=0;
- for(;;){
-  const models=await discoverGeminiModels();
-  const order=best?[...models.regular,...models.lite]:[...models.lite,...models.regular];
-  const m=order.find(name=>!dead.has(name));
-  if(!m)throw Error('No available Gemini models or quota remain. Completed drawings are saved; try another provider or retry later.');
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:60000}})});
-  const j=await r.json().catch(()=>({}));
-  if(r.ok)return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-  if(r.status===404||/per ?day|limit: 0\b/i.test(JSON.stringify(j))||busy>2){dead.add(m);busy=0;continue}
-  if(r.status!==429&&r.status<500)throw Error(j.error?.message||'Gemini request failed');
-  busy++;
-  const wait=parseFloat(j.error?.details?.find(d=>d.retryDelay)?.retryDelay)||20;
-  say(`Gemini is busy. Waiting ${Math.ceil(wait)} seconds…`);
-  await new Promise(ok=>setTimeout(ok,Math.min(wait,45)*1000+1000));
+ const models=await discoverGeminiModels();
+ const order=best?[...models.regular,...models.lite]:[...models.lite,...models.regular];
+ const failures=[];
+ for(const m of order){
+  if(dead.has(m))continue;
+  let r,j;
+  try{
+   r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:16000}},signal:AbortSignal.timeout(45000)});
+   j=await r.json().catch(()=>({}));
+  }catch(e){dead.add(m);failures.push(m+': request timed out or network failed');continue}
+  if(r.ok){
+   const answer=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+   if(answer)return answer;
+   dead.add(m);failures.push(m+': empty response');continue;
+  }
+  if([404,429,500,502,503,504].includes(r.status)){
+   dead.add(m);failures.push(m+': HTTP '+r.status);continue;
+  }
+  throw Error(j.error?.message||'Gemini request failed');
  }
+ throw Error('Gemini models are unavailable or rate-limited ('+failures.join('; ')+'). Switching to OpenRouter if configured.');
 }
 async function autoDirect(){
  const S=scriptSentences($('tx').value),T=sentenceTimes(),line=i=>`${i+1}. (starts ${T[i].s.toFixed(0)}s, lasts ${((T[i+1]?.s??dur)-T[i].s).toFixed(1)}s) ${S[i]}`;
