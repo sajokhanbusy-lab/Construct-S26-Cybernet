@@ -961,10 +961,32 @@ paint=t=>{const sc=scenes.findLast(c=>c.s<=t)||scenes[0],p=setPieces().find(p=>t
  const mid=dur*.42;if(dur>60&&t>mid&&t<mid+1.4){box(0,330,W,420,'#000e');pixelWord('SYSTEM OVERRIDE',960,540,1800,GR,t)}};
 // three free directors: Gemini, then OpenRouter, then the built-in library
 let orModels=null;
-async function askOR(prompt){const key=$('orkey').value.trim();if(!key)throw Error('No OpenRouter key.');
- orModels||=(await(await fetch('https://openrouter.ai/api/v1/models')).json()).data.filter(m=>m.id.endsWith(':free')).sort((a,b)=>(b.context_length||0)-(a.context_length||0)).map(m=>m.id);
- for(const model of orModels.slice(0,6)){const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({model,messages:[{role:'user',content:prompt}]})});const j=await r.json().catch(()=>({})),text=j.choices?.[0]?.message?.content;if(r.ok&&text)return text}
- throw Error('No free OpenRouter model answered.')}
+async function askOR(prompt){
+ const key=$('orkey').value.trim();if(!key)throw Error('No OpenRouter key. Add it in the OpenRouter backup field.');
+ if(!orModels){
+  say('OpenRouter: finding available free models…');
+  let mr,mj;
+  try{mr=await fetch('https://openrouter.ai/api/v1/models',{signal:AbortSignal.timeout(15000)});mj=await mr.json().catch(()=>({}));}
+  catch(e){throw Error('OpenRouter model list timed out or could not connect. Check your connection and key.')}
+  if(!mr.ok)throw Error('OpenRouter model list failed (HTTP '+mr.status+'). Check your OpenRouter account/key.');
+  const all=Array.isArray(mj.data)?mj.data:[];
+  orModels=all.filter(m=>m?.id&&m.id.endsWith(':free')).sort((a,b)=>(b.context_length||0)-(a.context_length||0)).map(m=>m.id);
+  if(!orModels.length)throw Error('OpenRouter returned no free models. Check https://openrouter.ai/models and your account.');
+ }
+ const failures=[];
+ for(const [i,model] of orModels.slice(0,4).entries()){
+  say('OpenRouter: trying free model '+(i+1)+' of '+Math.min(4,orModels.length)+'…');
+  let r,j;
+  try{
+   r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json','HTTP-Referer':'https://sajokhanbusy-lab.github.io/Construct-S26-Cybernet/','X-Title':'Construct S26 Cybernet'},body:JSON.stringify({model,messages:[{role:'user',content:prompt}] }),signal:AbortSignal.timeout(25000)});
+   j=await r.json().catch(()=>({}));
+  }catch(e){failures.push(model+': timeout/network error');continue}
+  const answer=j.choices?.[0]?.message?.content;
+  if(r.ok&&typeof answer==='string'&&answer.trim())return answer;
+  failures.push(model+': '+(j.error?.message||'HTTP '+r.status));
+ }
+ throw Error('OpenRouter could not generate a scene. Tried '+Math.min(4,orModels.length)+' free models. '+failures.join(' | '));
+}
 const askGemini=ask;
 ask=async(p,best)=>{if($('gkey').value.trim())try{return await askGemini(p,best)}catch(e){if(!$('orkey').value.trim())throw e;say('Gemini unavailable, switching to OpenRouter…')}return askOR(p)};
 if(typeof document!=='undefined'&&document.createElement){
