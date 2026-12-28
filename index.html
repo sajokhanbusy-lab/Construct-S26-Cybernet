@@ -16,6 +16,16 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 <p>One-click video creation. Upload narration, paste your script, then click Generate. Construct transcribes automatically, verifies every displayed sentence against the recording, and changes artwork every 4.5 seconds. Free-to-use artwork is used when available; original coded artwork fills every gap.</p>
 <label>1. Your recording <input type="file" id="au" accept="audio/*,video/*"></label>
 <label>Video title (also used on your YouTube thumbnail) <input id="title" value="WAKE UP" maxlength="40"></label>
+<section id="thumbnailLab" style="margin:28px 0;padding:18px;border:1px solid #1d7a3c;background:linear-gradient(135deg,#031008,#080b0a);box-shadow:0 0 28px #00ff6620">
+<h2 style="margin:0 0 8px;color:#dffff0;font-size:26px">CURIOSITY ENGINE <span style="font-size:12px;color:#39ff7a">/ THUMBNAIL LAB</span></h2>
+<p style="margin:0 0 14px;color:#b9d8c2">Three original psychological angles. Your mascot stays on the left. The curiosity hook owns the right.</p>
+<label>Use your existing Ezra mascot <input id="thumbMascot" type="file" accept="image/*"></label>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<button id="thumbGenerate" type="button">Generate 3 concepts</button>
+<span id="thumbStatus" style="color:#fff;font-size:13px">Upload your mascot, then generate.</span>
+</div>
+<div id="thumbResults" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px"></div>
+</section>
 <label>Your own pictures (optional) <input type="file" id="pics" accept="image/*" multiple></label>
 <label><input type="checkbox" id="web"> Find openly licensed pictures online</label>
 <label><input type="checkbox" id="ai"> AI director (free, runs on this laptop; untick if slow)</label>
@@ -1015,4 +1025,5 @@ if(typeof document!=='undefined'&&document.createElement){
  $('home').click();if($('model')?.querySelector('[value=base]'))$('model').value='base';
 }
 </script>
+<script src="./thumbnail-engine.js"></script>
 </html>
