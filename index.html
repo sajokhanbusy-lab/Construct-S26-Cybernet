@@ -33,7 +33,7 @@ let W=1920,H=1080;
 const FPS=24,SR=48000, FONT='"Share Tech Mono",monospace';
 const say=s=>$('status').textContent=s;
 let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false;
-let renderBusy=false,asrPromise=null,prepareTimer;
+let renderBusy=false,asrPromise=null,asrDevice=null,prepareTimer;
 const cache={};
 const rnd=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
 const G='アカサタナハマヤラワ0123456789<>=*+';
@@ -102,12 +102,15 @@ async function transcribe(){
   if(!asrPromise){
     asrPromise=(async()=>{
       const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+      const model=`onnx-community/whisper-${$('model').value}_timestamped`;
+      const progress=p=>{if(p.status==='progress')say(`Downloading speech model… ${Math.round((p.progress||0))}%`);else if(p.status==='done')say('Speech model ready. Preparing audio…')};
       const gpu=!!(await navigator.gpu?.requestAdapter());
-      const make=g=>pipeline('automatic-speech-recognition',`onnx-community/whisper-${$('model').value}_timestamped`,{device:g?'webgpu':'wasm',dtype:g?{encoder_model:'fp32',decoder_model_merged:'q4'}:'q8'});
-      return make(gpu).catch(()=>make(false));
-    })().catch(e=>{asrPromise=null;throw e});
+      if(gpu){try{const p=await pipeline('automatic-speech-recognition',model,{device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},progress_callback:progress});asrDevice='webgpu';return p}catch(e){console.warn('WebGPU setup failed; using compatibility mode',e)}}
+      asrDevice='wasm';
+      return pipeline('automatic-speech-recognition',model,{device:'wasm',dtype:'q8',progress_callback:progress});
+    })().catch(e=>{asrPromise=null;asrDevice=null;throw e});
   }
-  const asr=await asrPromise;
+  let asr=await asrPromise;
   const a=new Float32Array(Math.floor(pcm.length/3));
   for(let i=0;i<a.length;i++)a[i]=(pcm[3*i]+pcm[3*i+1]+pcm[3*i+2])/3;
   words=[];
@@ -119,8 +122,19 @@ async function transcribe(){
       for(let i=e-160000;i<e;i+=1600){let v=0;for(let j=i;j<i+1600;j++)v+=a[j]*a[j];if(v<best){best=v;cut=i+800}}
       e=cut;
     }
-    say(`${suppliedScript?'Matching script to audio':'Transcribing audio'}… ${Math.round(s/a.length*100)}%`);
-    const r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:5,language:'english',task:'transcribe'});
+    say(`${suppliedScript?'Matching script to audio':'Transcribing audio'}… ${Math.round(s/a.length*100)}% (audio chunk ${Math.floor(s/16000/30)+1})`);
+    let r;
+    try{r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:5,language:'english',task:'transcribe'})}
+    catch(firstError){
+      if(asrDevice!=='webgpu')throw firstError;
+      console.warn('WebGPU inference failed; retrying this chunk in compatibility mode',firstError);
+      say('Switching to S26 compatibility mode…');
+      asrPromise=null;asrDevice='wasm';
+      const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+      asr=await pipeline('automatic-speech-recognition',`onnx-community/whisper-${$('model').value}_timestamped`,{device:'wasm',dtype:'q8',progress_callback:p=>{if(p.status==='progress')say(`Preparing compatibility model… ${Math.round(p.progress||0)}%`)}});
+      asrPromise=Promise.resolve(asr);
+      r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:5,language:'english',task:'transcribe'});
+    }
     for(const c of r.chunks){const st=c.timestamp[0];words.push({w:c.text.trim(),s:st+s/16000,e:(c.timestamp[1]??st+.3)+s/16000})}
     s=e;
   }
@@ -678,7 +692,7 @@ async function run(fn){
 $('go').onclick=()=>run(transcribe);
 $('make').onclick=()=>run(render);
 $('stop').onclick=()=>cancel=true;
-$('au').onchange=()=>{scenes=[];lines=[];words=[];pcm=null;dur=0;asrPromise=null;updateGenerateButton();say('Audio selected. Paste your script, then click Generate Video.');};
+$('au').onchange=()=>{scenes=[];lines=[];words=[];pcm=null;dur=0;asrPromise=null;asrDevice=null;updateGenerateButton();say('Audio selected. Paste your script, then click Generate Video.');};
 // Editing the script never requires a separate transcription step.
 $('tx').addEventListener('input',()=>{
   clearTimeout(prepareTimer);
@@ -686,7 +700,7 @@ $('tx').addEventListener('input',()=>{
   if(pcm)prepareTimer=setTimeout(()=>run(prepare),450);
 });
 for(const id of ['pics','web'])$(id).onchange=()=>{if(pcm)run(prepare)};
-$('model').onchange=()=>{asrPromise=null;words=[];pcm=null;scenes=[];updateGenerateButton()};
+$('model').onchange=()=>{asrPromise=null;asrDevice=null;words=[];pcm=null;scenes=[];updateGenerateButton()};
 $('title').oninput=$('scrub').oninput=()=>draw(dur*$('scrub').value/1000);
 // ===== STUDIO BRAIN =====
 let brain={ideas:[],envs:[],notes:[],videos:[],weights:{},formulas:{},sceneLen:3.8},home=null,clip=null;
