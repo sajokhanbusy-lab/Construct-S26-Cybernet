@@ -597,7 +597,7 @@ async function renderWebM(open){
   updateGenerateButton();return true;
  }finally{
   try{source.stop()}catch{}stream.getTracks().forEach(t=>t.stop());destination.stream.getTracks().forEach(t=>t.stop());
-  await audioContext.close().catch(()=>{});lock?.release();
+  await audioContext.close().catch(()=>{});lock?.release();renderBusy=false;updateGenerateButton();
  }
 }
 async function render(){
