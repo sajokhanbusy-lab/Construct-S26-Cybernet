@@ -569,6 +569,9 @@ async function render(){
  let dir;try{dir=await dirRequest}catch(e){renderBusy=false;throw e}
  try{
    if(!pcm||!words.length){say('Generating video: transcribing your narration automatically…');await transcribe();}
+   if(($('gkey')?.value.trim()||$('orkey')?.value.trim())&&!(brain.shots||[]).length){
+     try{await autoDirect()}catch(e){console.warn('AI scene direction unavailable; using the built-in scene library.',e);say('AI director unavailable; using the built-in scene library.')}
+   }
    if(!scenes.length)await prepare();
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
  }catch(e){renderBusy=false;throw e}
@@ -855,14 +858,14 @@ const CTAS=['SUBSCRIBE TO ESCAPE','COMMENT: ARE YOU AWAKE?','LIKE IF THIS HIT YO
 const paintPlain=paint;
 paint=t=>{paintPlain(t);for(let at=20+rnd(videoSeed)*15,n=0;at<dur-6;at+=50+rnd(videoSeed+ ++n)*30)if(t>=at&&t<at+3){const X=W-640*clamp((t-at)*5)*clamp((at+3-t)*5);box(X,140,610,100,'#d70f2c');txt(CTAS[(n+videoSeed)%4],X+305,205,40,'#fff',570)}};
 if(document.createElement){
- const p=document.createElement('div');p.innerHTML=`<h3>Gemini artist (free)</h3><p>Get a key at aistudio.google.com. Choose your training folder first so drawings are saved.</p>
- <label>Gemini key (stays in this browser)<input type="password" id="gkey"></label><button id="direct">1. Draw my scenes</button> <button id="one">Redraw the scene in the preview</button> <button id="redraw">Redraw everything</button>`;
+ const p=document.createElement('div');p.innerHTML=`<h3>Optional scene controls</h3><p>Scene direction runs automatically when you create your video. You can still redraw scenes here.</p>
+ <label>Gemini key (stays in this browser)<input type="password" id="gkey"></label><button id="one">Redraw the scene in the preview</button> <button id="redraw">Redraw everything</button>`;
  $('make').before(p);try{$('gkey').value=localStorage.gem||''}catch{}
- const go=async prep=>{const b=['direct','one','redraw','make'];for(const id of b)$(id).disabled=true;
+ const go=async prep=>{const b=['one','redraw','make'];for(const id of b)$(id).disabled=true;
   try{try{localStorage.gem=$('gkey').value.trim()}catch{}
    if(!pcm||!words.length)await transcribe();prep?.();try{if($('gkey').value.trim()||$('orkey').value.trim())await autoDirect();else say('No keys, so the built-in library is directing.')}catch(e){console.warn(e);say(e.message+' The library fills the rest.')}const msg=$('status').textContent;await prepare();planPieces();say(msg+' Check the preview, then make the video.')}
   catch(e){console.error(e);if(words.length)await prepare();say('Problem: '+e.message)}for(const id of b)$(id).disabled=false};
- $('direct').onclick=()=>go();$('redraw').onclick=()=>go(()=>{brain.shots=[]});
+ $('redraw').onclick=()=>go(()=>{brain.shots=[]});
  $('one').onclick=()=>go(()=>{const r=shotAt(dur*$('scrub').value/1000);if(r)brain.shots=brain.shots.filter(h=>h.a!==r.a||h.b!==r.b)});
 }
 const cl=v=>Math.max(0,Math.min(1,v));
