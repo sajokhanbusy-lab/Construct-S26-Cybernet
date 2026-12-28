@@ -557,11 +557,54 @@ async function thumb(dir,open,id){
   const f=await open(`thumbnail-${v+1}.jpg`);await f.write(await o.convertToBlob({type:'image/jpeg',quality:.9}));await f.close();
  }
 }
+async function renderWebM(open){
+ if(!C.captureStream||!window.MediaRecorder)throw Error('This browser cannot export video. Open Construct in Chrome on your Samsung S26.');
+ const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(v=>MediaRecorder.isTypeSupported(v));
+ if(!mime)throw Error('This browser does not support a compatible video recorder.');
+ size(false);
+ const stream=C.captureStream(FPS),audioContext=new AudioContext({sampleRate:SR});
+ const audioBuffer=audioContext.createBuffer(1,pcm.length,SR);audioBuffer.copyToChannel(pcm,0);
+ const source=audioContext.createBufferSource(),destination=audioContext.createMediaStreamDestination();
+ source.buffer=audioBuffer;source.connect(destination);
+ for(const track of destination.stream.getAudioTracks())stream.addTrack(track);
+ const chunks=[],recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000,audioBitsPerSecond:128000});
+ let recorderError=null;recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+ recorder.onerror=e=>{recorderError=e.error||Error('Browser video recording failed')};
+ const stopped=new Promise(resolve=>recorder.addEventListener('stop',resolve,{once:true}));
+ const lock=await navigator.wakeLock?.request('screen').catch(()=>null);
+ try{
+  recorder.start(1000);await audioContext.resume();const started=audioContext.currentTime;
+  source.start();
+  await new Promise(resolve=>{
+   const frame=()=>{if(cancel){if(recorder.state!=='inactive')recorder.stop();resolve();return}
+    const t=Math.min(dur,audioContext.currentTime-started);draw(t);
+    say('Making your video on the S26… '+Math.floor(t/dur*100)+'% (keep this tab open)');
+    if(t>=dur){draw(dur);if(recorder.state!=='inactive')recorder.stop();resolve()}
+    else requestAnimationFrame(frame)};
+   requestAnimationFrame(frame);
+  });
+  await stopped;
+  if(cancel){say('Cancelled.');return false}
+  if(recorderError)throw recorderError;
+  const blob=new Blob(chunks,{type:recorder.mimeType||mime});
+  if(blob.size<50000)throw Error('Video export failed validation (the recording is unexpectedly small).');
+  const out=await open('youtube.webm');await out.write(blob);await out.close();
+  const tags=[...new Set(scenes.map(s=>String(s.kw||s.query||'psychology').trim().split(/\s+/)[0].replace(/[^a-z0-9]/gi,'').toLowerCase()).filter(Boolean))].slice(0,5).map(k=>'#'+k).join(' ');
+  const post=await open('post.txt');await post.write(`TITLE: ${$('title').value}\n\nDESCRIPTION: ${captions().slice(0,3).map(l=>l.map(w=>w.w).join(' ')).join(' ')}\n\n${tags} #psychology\n`);await post.close();
+  const credits=[...new Map(scenes.map(sc=>sc.pic?.assetInfo).filter(Boolean).map(v=>[v.page||v.url,v])).values()];
+  const cf=await open('image-credits.txt');await cf.write(credits.length?credits.map((v,i)=>`${i+1}. ${v.title||'Untitled image'}\nSource: ${v.source}\nCreator: ${v.credit||'Not supplied'}\nLicence: ${v.license||'See source page'}\nOriginal page: ${v.page||v.url}\n`).join('\n'):'No external image credits (only user-supplied images or generated backgrounds were used).');await cf.close();
+  say('Done. Your S26 video (WebM), thumbnail, post text and image credits are saved. WebM can be uploaded directly to YouTube.');
+  updateGenerateButton();return true;
+ }finally{
+  try{source.stop()}catch{}stream.getTracks().forEach(t=>t.stop());destination.stream.getTracks().forEach(t=>t.stop());
+  await audioContext.close().catch(()=>{});lock?.release();
+ }
+}
 async function render(){
  if(renderBusy)throw Error('A render is already running.');
  if(!$('au').files[0])throw Error('Upload your narration audio first.');
  if(!$('tx').value.trim())throw Error('Paste your script first (or use Transcribe to create a transcript).');
- if(!window.showDirectoryPicker||!window.VideoEncoder||!window.AudioEncoder||!window.AudioData||!window.VideoFrame)throw Error('This browser cannot export video. Use the latest Chrome or Edge on a desktop computer.');
+ if(!navigator.storage?.getDirectory||!window.showDirectoryPicker)throw Error('This browser cannot access local video storage. Open this page in Chrome on your Samsung S26 and allow storage access.');
  // IMPORTANT: invoke the folder picker during the click gesture, before any await.
  // Browsers reject it if transcription has already yielded to asynchronous work.
  const dirRequest=window.showDirectoryPicker({mode:'readwrite',startIn:'videos'});
@@ -577,6 +620,13 @@ async function render(){
  const open=async n=>(await dir.getFileHandle(`${id}-${n}`,{create:true})).createWritable();
  
  await thumb(dir,open,id);
+ let videoConfig=null;
+ if(window.VideoEncoder&&window.AudioEncoder&&window.AudioData&&window.VideoFrame){
+  for(const codec of ['avc1.640028','avc1.4d0028','avc1.42001f']){
+   try{const test=await VideoEncoder.isConfigSupported({codec,width:1920,height:1080,bitrate:8000000,framerate:FPS});if(test.supported){videoConfig=test.config;break}}catch{}
+  }
+ }
+ if(!videoConfig||!window.AudioEncoder||!window.AudioData||!window.VideoFrame){await renderWebM(open);return}
  const A={sampleRate:SR,numberOfChannels:1,bitrate:128000};
  const aac=(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',...A})).supported;
  const jobs=[['youtube',false,dur]];const lock=await navigator.wakeLock?.request('screen').catch(()=>null),began=performance.now();
@@ -586,7 +636,7 @@ async function render(){
    video:{codec:'avc',width:W,height:H,frameRate:FPS},audio:{codec:aac?'aac':'opus',sampleRate:SR,numberOfChannels:1}});
   let err;
   const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});
-  ve.configure({codec:'avc1.640028',width:W,height:H,bitrate:8e6,framerate:FPS});
+  ve.configure({...videoConfig,width:W,height:H,bitrate:8e6,framerate:FPS});
   const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});
   ae.configure({codec:aac?'mp4a.40.2':'opus',...A});
   const total=Math.ceil(len*FPS),end=Math.min(pcm.length,Math.floor(len*SR));let a=0;
