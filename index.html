@@ -98,7 +98,7 @@ async function transcribe(){
   const f=$('au').files[0]; if(!f)throw Error('Choose a recording first.');
   const suppliedScript=$('tx').value.trim();
   say('Reading audio…'); await loadAudio(f);
-  say('Loading the speech model (the first run downloads it)…');
+  say(suppliedScript?'Loading speech model to time your pasted script (first run downloads it)…':'Loading the speech model (the first run downloads it)…');
   if(!asrPromise){
     asrPromise=(async()=>{
       const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
@@ -112,13 +112,14 @@ async function transcribe(){
   for(let i=0;i<a.length;i++)a[i]=(pcm[3*i]+pcm[3*i+1]+pcm[3*i+2])/3;
   words=[];
   for(let s=0;s<a.length;){
-    let e=Math.min(a.length,s+16000*120);
+    // Shorter audio windows keep mobile browsers responsive and report progress sooner.
+    let e=Math.min(a.length,s+16000*30);
     if(e<a.length){ // cut at the quietest point in the last 10s
       let best=1e9,cut=e;
       for(let i=e-160000;i<e;i+=1600){let v=0;for(let j=i;j<i+1600;j++)v+=a[j]*a[j];if(v<best){best=v;cut=i+800}}
       e=cut;
     }
-    say(`Transcribing… ${Math.round(s/a.length*100)}%`);
+    say(`${suppliedScript?'Matching script to audio':'Transcribing audio'}… ${Math.round(s/a.length*100)}%`);
     const r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:5,language:'english',task:'transcribe'});
     for(const c of r.chunks){const st=c.timestamp[0];words.push({w:c.text.trim(),s:st+s/16000,e:(c.timestamp[1]??st+.3)+s/16000})}
     s=e;
@@ -611,7 +612,7 @@ async function render(){
  renderBusy=true;cancel=false;
  let dir;try{dir=await dirRequest}catch(e){renderBusy=false;throw e}
  try{
-   if(!pcm||!words.length){say('Generating video: transcribing your narration automatically…');await transcribe();}
+   if(!pcm||!words.length){say($('tx').value.trim()?'Matching your pasted script to the recording…':'Transcribing your narration automatically…');await transcribe();}
    if(!scenes.length)await prepare();
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
  }catch(e){renderBusy=false;throw e}
