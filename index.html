@@ -548,7 +548,6 @@ function draw(t){
 let thumbnailHooks=['THE HIDDEN COST','WHY YOU OWE','THE RESCUE TRAP'];
 function thumbPhrase(text){
  const stop=new Set('the a an and or but if then than of to in on at for from with by as is are was were be been being it its this that these those you your we our they their he she his her i me my do does did can could should would will just very really about into over under after before what when where which who why how all any some more most much many not no yes so too also only own same such than there here have has had having want wants wanted feel feels feeling make makes made get gets got look looks like think thinks thought know knows knew people person things thing life mind real maybe perhaps every each another again still never always quietly secretly deeply'.split(' '));
- split(' ')));
  const words=String(text||'').toLowerCase().match(/[a-z][a-z'-]{2,}/g)||[],freq={};
  words.forEach((w,i)=>{if(!stop.has(w)&&w.length>3)freq[w]=(freq[w]||0)+1});
  return Object.keys(freq).sort((a,b)=>(freq[b]*Math.log(2+words.length)/(1+Math.log(1+freq[a])))-(freq[a]*Math.log(2+words.length)/(1+Math.log(1+freq[b])))).slice(0,8);
