@@ -553,52 +553,66 @@ function thumbPhrase(text){
  return Object.keys(freq).sort((a,b)=>(freq[b]*Math.log(2+words.length)/(1+Math.log(1+freq[a])))-(freq[a]*Math.log(2+words.length)/(1+Math.log(1+freq[b])))).slice(0,8);
 }
 function drawComicThumbnail(hook,index,sc){
- const cx=760,cy=690,seed=(sc?.seed||index*97)+index*131;
- const bg=x.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#031a13');bg.addColorStop(.52,'#07100e');bg.addColorStop(1,'#19040a');box(0,0,W,H,bg);
- const glow=x.createRadialGradient(650,520,20,650,520,850);glow.addColorStop(0,'rgba(255,31,61,.25)');glow.addColorStop(1,'transparent');box(0,0,W,H,glow);
- x.save();x.globalAlpha=.24;for(let i=0;i<30;i++){const a=i/30*Math.PI*2;x.strokeStyle=i%3?'#668c78':'#ff2440';x.lineWidth=3;x.beginPath();x.moveTo(640,550);x.lineTo(640+Math.cos(a)*1500,550+Math.sin(a)*1100);x.stroke()}x.restore();
- // comic halftone and panel framing
- x.save();for(let yy=0;yy<H;yy+=18)for(let xx=0;xx<W*.68;xx+=18){x.fillStyle='rgba(210,255,220,.10)';x.beginPath();x.arc(xx,yy,1.8,0,7);x.fill()}x.restore();
- // draw a different concrete metaphor for each concept
- x.save();x.translate(cx,cy);x.rotate(index===1?-.12:index===2?.08:-.07);
+ // 16:9 Ezra channel look: Matrix rain, fixed mascot foreground, one dramatic
+ // psychological metaphor, and a short white/red curiosity headline.
+ const seed=(sc?.seed||index*97)+index*131;
+ const bg=x.createLinearGradient(0,0,W,H);
+ bg.addColorStop(0,'#031b10');bg.addColorStop(.48,'#020b07');bg.addColorStop(1,'#160307');
+ box(0,0,W,H,bg);
+ rain(seed%9+1.2);
+ const veil=x.createLinearGradient(0,0,W,H);
+ veil.addColorStop(0,'rgba(0,0,0,.18)');veil.addColorStop(.48,'rgba(0,0,0,.48)');veil.addColorStop(1,'rgba(0,0,0,.32)');
+ box(0,0,W,H,veil);
+ let glow=x.createRadialGradient(W*.22,H*.48,20,W*.22,H*.48,W*.48);
+ glow.addColorStop(0,'rgba(25,255,100,.26)');glow.addColorStop(1,'transparent');box(0,0,W,H,glow);
+ glow=x.createRadialGradient(W*.82,H*.46,10,W*.82,H*.46,W*.35);
+ glow.addColorStop(0,'rgba(255,20,48,.22)');glow.addColorStop(1,'transparent');box(0,0,W,H,glow);
+ // Human silhouette: the opposing force / psychological tension.
+ x.save();x.globalAlpha=.78;person(W*.88,H*1.04,1.12,seed*.01,false);x.restore();
+ // A distinct symbolic object for each concept, behind the headline.
+ x.save();x.translate(W*.67,H*.62);x.scale(.76,.76);x.rotate(index===1?-.12:index===2?.08:-.07);
  if(index===0){
-  // cracked contract / debt ledger
   poly([[-310,-280],[170,-330],[330,-170],[285,270],[-265,300],[-350,80]],'#d9e2dc','#ff2440');
   x.fillStyle='#101914';x.fillRect(-245,-190,430,48);x.fillStyle='#ff2440';x.fillRect(-245,-190,430,13);
   for(let i=0;i<5;i++){x.fillStyle='#46574e';x.fillRect(-235,-105+i*54,330-(i%2)*90,12);x.strokeStyle='#b7c6bc';x.lineWidth=3;x.strokeRect(-245,-125+i*54,450,40)}
   x.strokeStyle='#ff2440';x.lineWidth=22;x.beginPath();x.moveTo(-40,-300);x.lineTo(-5,-80);x.lineTo(-95,30);x.lineTo(40,110);x.lineTo(-10,310);x.stroke();
-  x.fillStyle='#ffd329';x.font='bold 95px Impact, sans-serif';x.textAlign='center';x.fillText('OWED',0,210);
  }else if(index===1){
-  // snapped chain links
-  x.strokeStyle='#9aa9a7';x.lineWidth=58;x.lineCap='round';for(let i=0;i<5;i++){x.beginPath();x.ellipse(-240+i*112,Math.sin(i*1.3)*35,92,42,-.45,0,Math.PI*2);x.stroke()}
-  x.strokeStyle='#e5eeee';x.lineWidth=10;x.beginPath();x.moveTo(-300,-35);x.lineTo(300,35);x.stroke();
-  x.fillStyle='#ff2440';x.beginPath();x.moveTo(-35,-170);x.lineTo(75,-35);x.lineTo(-15,65);x.lineTo(90,190);x.lineTo(-60,95);x.lineTo(20,-15);x.closePath();x.fill();
-  x.fillStyle='#ffd329';x.font='bold 110px Impact,sans-serif';x.textAlign='center';x.fillText('SNAP',0,265);
+  x.strokeStyle='#cbd7d1';x.lineWidth=58;x.lineCap='round';
+  for(let i=0;i<5;i++){x.beginPath();x.ellipse(-240+i*112,Math.sin(i*1.3)*35,92,42,-.45,0,Math.PI*2);x.stroke()}
+  x.strokeStyle='#ff2440';x.lineWidth=22;x.beginPath();x.moveTo(-300,-35);x.lineTo(-30,0);x.lineTo(35,-65);x.lineTo(300,35);x.stroke();
+  x.fillStyle='#ffd329';x.font='bold 100px Impact,sans-serif';x.textAlign='center';x.fillText('SNAP',0,265);
  }else{
-  // cracked mask / split identity
   x.fillStyle='#e7eee8';x.strokeStyle='#080b09';x.lineWidth=18;x.beginPath();x.moveTo(0,-300);x.quadraticCurveTo(270,-250,230,70);x.lineTo(0,300);x.lineTo(-230,70);x.quadraticCurveTo(-270,-250,0,-300);x.fill();x.stroke();
   x.fillStyle='#080b09';x.fillRect(-155,-85,95,30);x.fillRect(60,-85,95,30);
   x.strokeStyle='#ff2440';x.lineWidth=24;x.beginPath();x.moveTo(0,-270);x.lineTo(40,-70);x.lineTo(-35,45);x.lineTo(45,160);x.stroke();
-  x.fillStyle='#ff2440';x.font='bold 100px Impact,sans-serif';x.textAlign='center';x.fillText('WHO?',0,260);
  }
  x.restore();
- // Ezra stays large, on the right, with the same recognisable design.
- hero(W*.79,H*1.02,1.43,1.2,index===0?'point':index===1?'throw':'wind',.82,24);
- // bold outlined comic headline, left side only
- const words=String(hook||'THE HIDDEN COST').toUpperCase().split(/\s+/).slice(0,4);
+ // HARD REQUIREMENT: use the same original Ezra presenter mascot in every thumbnail.
+ if(typeof hero!=='function')throw Error('Ezra mascot renderer unavailable; refusing to create a thumbnail without the mascot.');
+ hero(W*.205,H*1.035,1.22,1.2,index===0?'point':index===1?'throw':'wind',.82,24);
+ // Strong mobile-readable headline: white setup, red emotional punch.
+ const words=String(hook||'THE HIDDEN COST').toUpperCase().trim().split(/\\s+/).filter(Boolean).slice(0,4);
  const lines=[];let row='';
- x.font='bold 174px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
- for(const word of words){const trial=row?row+' '+word:word;if(x.measureText(trial).width>W*.57&&row){lines.push(row);row=word}else row=trial}if(row)lines.push(row);
- const lineH=Math.min(190,600/Math.max(1,lines.length)),top=220-(lines.length-1)*lineH/2;
- lines.forEach((line,i)=>{const y=top+i*lineH;x.textAlign='left';x.textBaseline='middle';x.font='bold '+lineH*.88+'px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
-  x.lineJoin='round';x.lineWidth=34;x.strokeStyle='#25030b';x.shadowColor='#ff2440';x.shadowBlur=30;x.strokeText(line,72,y,W*.59);
-  x.shadowBlur=0;x.lineWidth=13;x.strokeStyle='#ff2440';x.strokeText(line,72,y,W*.59);
-  x.fillStyle=i===lines.length-1?'#ffd329':'#f5f4ed';x.shadowColor=i===lines.length-1?'#ffb900':'#fff';x.shadowBlur=12;x.fillText(line,72,y,W*.59);x.shadowBlur=0;
+ x.font='bold 164px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+ for(const word of words){const trial=row?row+' '+word:word;if(x.measureText(trial).width>W*.56&&row){lines.push(row);row=word}else row=trial}
+ if(row)lines.push(row);
+ const lineH=Math.min(184,600/Math.max(1,lines.length)),top=H*.47-(lines.length-1)*lineH/2;
+ lines.forEach((line,i)=>{
+  const y=top+i*lineH;x.textAlign='left';x.textBaseline='middle';
+  x.font='900 '+lineH*.88+'px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+  x.lineJoin='round';x.lineWidth=34;x.strokeStyle='#100307';x.shadowColor='#ff173b';x.shadowBlur=28;x.strokeText(line,W*.39,y,W*.57);
+  x.shadowBlur=0;x.lineWidth=12;x.strokeStyle='#ff2440';x.strokeText(line,W*.39,y,W*.57);
+  x.fillStyle=i===lines.length-1?'#ff263f':'#f5f4ed';x.shadowColor=i===lines.length-1?'#ff173b':'#fff';x.shadowBlur=13;
+  x.fillText(line,W*.39,y,W*.57);x.shadowBlur=0;
  });
- // comic impact marks, red arrows and a strong edge vignette
- x.save();x.strokeStyle='#ff2440';x.lineWidth=15;x.beginPath();x.moveTo(1050,250);x.lineTo(1150,310);x.lineTo(1080,350);x.moveTo(1100,390);x.lineTo(1200,430);x.stroke();x.restore();
- const vignette=x.createRadialGradient(W*.5,H*.48,H*.25,W*.5,H*.48,W*.8);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(0,0,0,.55)');box(0,0,W,H,vignette);
- x.strokeStyle='#ff2440';x.lineWidth=10;x.strokeRect(12,12,W-24,H-24);
+ // Grit, impact marks and edge vignette.
+ x.save();x.globalAlpha=.18;
+ for(let i=0;i<900;i++){const px=rnd(seed+i*7)*W,py=rnd(seed+i*13)*H;x.fillStyle=i%3?'#dffff0':'#ff2440';x.fillRect(px,py,1+rnd(i)*3,1+rnd(i)*2)}
+ x.restore();
+ x.strokeStyle='#ff2440';x.lineWidth=9;x.beginPath();x.moveTo(W*.39,H*.79);x.lineTo(W*.78,H*.77);x.stroke();
+ const vignette=x.createRadialGradient(W*.5,H*.48,H*.2,W*.5,H*.48,W*.82);
+ vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(0,0,0,.62)');box(0,0,W,H,vignette);
+ x.strokeStyle='#ff2440';x.lineWidth=9;x.strokeRect(10,10,W-20,H-20);
 }
 async function thumb(dir,open,id){
  size(false);
