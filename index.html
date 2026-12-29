@@ -591,7 +591,7 @@ function drawComicThumbnail(hook,index,sc){
  if(typeof hero!=='function')throw Error('Ezra mascot renderer unavailable; refusing to create a thumbnail without the mascot.');
  hero(W*.205,H*1.035,1.22,1.2,index===0?'point':index===1?'throw':'wind',.82,24);
  // Strong mobile-readable headline: white setup, red emotional punch.
- const words=String(hook||'THE HIDDEN COST').toUpperCase().trim().split(/\\s+/).filter(Boolean).slice(0,4);
+ const words=String(hook||'THE HIDDEN COST').toUpperCase().trim().split(' ').filter(Boolean).slice(0,4);
  const lines=[];let row='';
  x.font='bold 164px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
  for(const word of words){const trial=row?row+' '+word:word;if(x.measureText(trial).width>W*.56&&row){lines.push(row);row=word}else row=trial}
