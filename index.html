@@ -545,7 +545,7 @@ function draw(t){
  if(!scenes.length)return;
  try{paint(t)}catch(err){console.warn(err);x.reset?.();const s=scenes.findLast(c=>c.s<=t)||scenes[0];s.safe=true;try{paint(t)}catch{box(0,0,W,H,'#021a0a')}}
 }
-let thumbnailHooks=['THE HIDDEN COST','WHY YOU OWE','THE RESCUE TRAP'];
+let thumbnailHooks=['THE HIDDEN COST','WHY YOU OWE','THE RESCUE TRAP'],generatedMetadata=null;
 function thumbPhrase(text){
  const stop=new Set('the a an and or but if then than of to in on at for from with by as is are was were be been being it its this that these those you your we our they their he she his her i me my do does did can could should would will just very really about into over under after before what when where which who why how all any some more most much many not no yes so too also only own same such than there here have has had having want wants wanted feel feels feeling make makes made get gets got look looks like think thinks thought know knows knew people person things thing life mind real maybe perhaps every each another again still never always quietly secretly deeply'.split(' '));
  const words=String(text||'').toLowerCase().match(/[a-z][a-z'-]{2,}/g)||[],freq={};
@@ -705,9 +705,9 @@ async function render(){
   if(renderedFile.size<50000)throw Error(`${name} video failed output validation (file is unexpectedly small).`);
  }
  }
- const tags=[...new Set(scenes.map(s=>String(s.kw||s.query||'psychology').trim().split(/\s+/)[0].replace(/[^a-z0-9]/gi,'').toLowerCase()).filter(Boolean))].slice(0,5).map(k=>'#'+k).join(' ');
+ const tags=(generatedMetadata?.hashtags?.length?generatedMetadata.hashtags:['psychology','philosophy','humanbehaviour']).map(k=>'#'+String(k).replace(/^#/,'').replace(/[^a-z0-9]/gi,'')).filter(k=>k.length>1).join(' ');
  const o=await open('post.txt');
- await o.write(`TITLE: ${$('title').value}\n\nDESCRIPTION: ${captions().slice(0,3).map(l=>l.map(w=>w.w).join(' ')).join(' ')}\n\n${tags} #psychology\n`);await o.close();
+ await o.write(`TITLE: ${$('title').value}\n\nDESCRIPTION:\n${generatedMetadata?.description||captions().slice(0,3).map(l=>l.map(w=>w.w).join(' ')).join(' ')}\n\n${tags}\n`);await o.close();
  const credits=[...new Map(scenes.map(sc=>sc.pic?.assetInfo).filter(Boolean).map(v=>[v.page||v.url,v])).values()];
  const cf=await open('image-credits.txt');
  await cf.write(credits.length?credits.map((v,i)=>`${i+1}. ${v.title||'Untitled image'}\nSource: ${v.source}\nCreator: ${v.credit||'Not supplied'}\nLicence: ${v.license||'See source page'}\nOriginal page: ${v.page||v.url}\n`).join('\n'):'No external image credits (only user-supplied images or generated backgrounds were used).');
@@ -817,7 +817,7 @@ ${script.slice(0,18000)}`,true);
 }
 const baseThumb=thumb;
 thumb=async(dir,open,id)=>{
- const meta=await createMetadata(),titles=meta.titles;
+ const meta=await createMetadata(),titles=meta.titles;generatedMetadata=meta;
  $('title').value=titles[0];
  thumbnailHooks=meta.hooks;
  await baseThumb(dir,open,id);
