@@ -22,7 +22,7 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 <label>Speech accuracy <select id="model"><option value="base">Faster</option><option value="small">Better</option></select></label>
 <button id="go" type="button">Transcribe (optional preview)</button>
 <label>Transcript / exact script (paste your final script here; only complete sentences that match the recording will appear)<textarea id="tx" rows="12" placeholder="Paste your script here. Generate Video will transcribe the audio automatically if needed. Sentences that do not align confidently with the audio are hidden."></textarea></label>
-<button id="make" type="button" disabled>Generate Video</button><button id="stop">Cancel video</button>
+<button id="make" type="button" disabled>Generate Video</button><button id="stop" type="button">Cancel video</button>
 <p id="status" role="status"></p>
 <label>Preview<input type="range" id="scrub" min="0" max="1000" value="0"></label>
 <canvas id="c" width="1920" height="1080"></canvas>
@@ -32,7 +32,7 @@ const $=id=>document.getElementById(id), C=$('c'), x=C.getContext('2d');
 let W=1920,H=1080;
 const FPS=24,SR=48000, FONT='"Share Tech Mono",monospace';
 const say=s=>$('status').textContent=s;
-let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false;
+let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false,renderWakeLock=null;
 let renderBusy=false,asrPromise=null,prepareTimer;
 const cache={};
 const rnd=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
@@ -86,12 +86,19 @@ const visualQuery=ws=>{
 };
 const keyword=ws=>visualQuery(ws).split(' ').slice(0,4).join(' ');
 
+function resampleAudio(input,fromRate,toRate){
+ if(fromRate===toRate)return input;
+ const length=Math.max(1,Math.floor(input.length*toRate/fromRate)),out=new Float32Array(length),ratio=fromRate/toRate;
+ for(let i=0;i<length;i++){const p=i*ratio,a=Math.floor(p),f=p-a,b=Math.min(a+1,input.length-1);out[i]=input[a]*(1-f)+input[b]*f}
+ return out;
+}
 async function loadAudio(f){
-  const ac=new AudioContext({sampleRate:SR});
-  const b=await ac.decodeAudioData(await f.arrayBuffer()); await ac.close();
-  pcm=new Float32Array(b.length);
-  for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)pcm[i]+=d[i]/b.numberOfChannels}
-  dur=b.duration;
+ const ac=new AudioContext({sampleRate:SR});
+ try{
+  const b=await ac.decodeAudioData(await f.arrayBuffer()),mono=new Float32Array(b.length);
+  for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<d.length;i++)mono[i]+=d[i]/b.numberOfChannels}
+  pcm=resampleAudio(mono,b.sampleRate,SR);dur=b.duration;
+ }finally{await ac.close().catch(()=>{})}
 }
 
 async function transcribe(){
@@ -108,8 +115,7 @@ async function transcribe(){
     })().catch(e=>{asrPromise=null;throw e});
   }
   const asr=await asrPromise;
-  const a=new Float32Array(Math.floor(pcm.length/3));
-  for(let i=0;i<a.length;i++)a[i]=(pcm[3*i]+pcm[3*i+1]+pcm[3*i+2])/3;
+  const a=resampleAudio(pcm,SR,16000);
   words=[];
   for(let s=0;s<a.length;){
     let e=Math.min(a.length,s+16000*120);
@@ -557,11 +563,46 @@ async function thumb(dir,open,id){
   const f=await open(`thumbnail-${v+1}.jpg`);await f.write(await o.convertToBlob({type:'image/jpeg',quality:.9}));await f.close();
  }
 }
+async function renderWithMediaRecorder(open,id){
+ if(!window.MediaRecorder||!C.captureStream)throw Error('This Android browser has neither WebCodecs nor MediaRecorder canvas export. Update Chrome and try again.');
+ size(false);
+ const candidates=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+ const mime=candidates.find(v=>MediaRecorder.isTypeSupported(v))||'';
+ if(!mime)throw Error('This browser cannot create a compatible WebM video.');
+ const audioCtx=new AudioContext({sampleRate:SR}),videoStream=C.captureStream(FPS),audioOut=audioCtx.createMediaStreamDestination();
+ let source,recorder,done,chunks=[];
+ try{
+  await audioCtx.resume();
+  const buffer=audioCtx.createBuffer(1,pcm.length,SR);buffer.copyToChannel(pcm,0);
+  source=audioCtx.createBufferSource();source.buffer=buffer;source.connect(audioOut);
+  const stream=new MediaStream([...videoStream.getVideoTracks(),...audioOut.stream.getAudioTracks()]);
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6500000,audioBitsPerSecond:128000});
+  done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};recorder.onerror=e=>reject(e.error||Error('MediaRecorder failed'));recorder.onstop=resolve});
+  const total=Math.ceil(dur*FPS);
+  recorder.start(1000);source.start();
+  for(let f=0;f<total&&!cancel;f++){
+   draw(f/FPS);
+   if(f%48===0)say('Making video on your phone… '+Math.floor(f/total*100)+'% (keep Construct open)');
+   await new Promise(resolve=>setTimeout(resolve,1000/FPS));
+  }
+  recorder.stop();await done;
+  if(cancel){const e=Error('Video cancelled.');e.name='AbortError';throw e}
+  const blob=new Blob(chunks,{type:recorder.mimeType||mime});
+  if(blob.size<50000)throw Error('Phone video export failed: the recording is unexpectedly small.');
+  const ext=blob.type.includes('mp4')?'mp4':'webm',file=await open('youtube.'+ext);
+  await file.write(blob);await file.close();
+ }finally{
+  try{if(source&&audioCtx.state!=='closed')source.stop()}catch{}
+  for(const track of [...videoStream.getTracks(),...audioOut.stream.getTracks()])track.stop();
+  if(recorder&&recorder.state!=='inactive')try{recorder.stop()}catch{}
+  await audioCtx.close().catch(()=>{});
+ }
+}
 async function render(){
  if(renderBusy)throw Error('A render is already running.');
  if(!$('au').files[0])throw Error('Upload your narration audio first.');
  if(!$('tx').value.trim())throw Error('Paste your script first (or use Transcribe to create a transcript).');
- if(!window.showDirectoryPicker||!window.VideoEncoder||!window.AudioEncoder||!window.AudioData||!window.VideoFrame)throw Error('This browser cannot export video. Use the latest Chrome or Edge on a desktop computer.');
+ if(!window.showDirectoryPicker)throw Error('This browser cannot access a save location. Use a current version of Chrome.');
  // IMPORTANT: invoke the folder picker during the click gesture, before any await.
  // Browsers reject it if transcription has already yielded to asynchronous work.
  const dirRequest=window.showDirectoryPicker({mode:'readwrite',startIn:'videos'});
@@ -572,14 +613,16 @@ async function render(){
    if(!scenes.length)await prepare();
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
  }catch(e){renderBusy=false;throw e}
- const {Muxer,FileSystemWritableFileStreamTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/+esm');
  const id=new Date().toISOString().slice(0,19).replace(/\D/g,'');
  const open=async n=>(await dir.getFileHandle(`${id}-${n}`,{create:true})).createWritable();
- 
  await thumb(dir,open,id);
+ if(!window.VideoEncoder||!window.AudioEncoder||!window.AudioData||!window.VideoFrame){
+  await renderWithMediaRecorder(open,id);
+ }else{
+ const {Muxer,FileSystemWritableFileStreamTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/+esm');
  const A={sampleRate:SR,numberOfChannels:1,bitrate:128000};
  const aac=(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',...A})).supported;
- const jobs=[['youtube',false,dur]];const lock=await navigator.wakeLock?.request('screen').catch(()=>null),began=performance.now();
+ const jobs=[['youtube',false,dur]];const began=performance.now();
  for(const [name,tall,len] of jobs){
   size(tall);const out=await open(name+'.mp4');
   const mux=new Muxer({target:new FileSystemWritableFileStreamTarget(out),fastStart:false,
@@ -607,6 +650,7 @@ async function render(){
   const renderedFile=await (await dir.getFileHandle(`${id}-${name}.mp4`)).getFile();
   if(renderedFile.size<50000)throw Error(`${name} video failed output validation (file is unexpectedly small).`);
  }
+ }
  const tags=[...new Set(scenes.map(s=>String(s.kw||s.query||'psychology').trim().split(/\s+/)[0].replace(/[^a-z0-9]/gi,'').toLowerCase()).filter(Boolean))].slice(0,5).map(k=>'#'+k).join(' ');
  const o=await open('post.txt');
  await o.write(`TITLE: ${$('title').value}\n\nDESCRIPTION: ${captions().slice(0,3).map(l=>l.map(w=>w.w).join(' ')).join(' ')}\n\n${tags} #psychology\n`);await o.close();
@@ -614,7 +658,7 @@ async function render(){
  const cf=await open('image-credits.txt');
  await cf.write(credits.length?credits.map((v,i)=>`${i+1}. ${v.title||'Untitled image'}\nSource: ${v.source}\nCreator: ${v.credit||'Not supplied'}\nLicence: ${v.license||'See source page'}\nOriginal page: ${v.page||v.url}\n`).join('\n'):'No external image credits (only user-supplied images or generated backgrounds were used).');
  await cf.close();
- lock?.release();renderBusy=false;say('Done. Video, validated YouTube thumbnail, post text and image credits are in your folder.');updateGenerateButton();
+ renderBusy=false;say('Done. Video, validated YouTube thumbnail, post text and image credits are in your folder.');updateGenerateButton();
 }
 function updateGenerateButton(){
   $('make').disabled=renderBusy||!$('au').files[0]||!$('tx').value.trim();
@@ -749,7 +793,8 @@ if(document.createElement){
 }
 // ===== teach it new things =====
 const art=new Map();
-function loadThings(){for(const t of brain.things||=[])if(!art.has(t.src)){const i=new Image();i.src=t.src;art.set(t.src,i)}}
+function rememberArt(src,img){if(art.has(src))art.delete(src);art.set(src,img);while(art.size>60)art.delete(art.keys().next().value)}
+function loadThings(){for(const t of brain.things||=[])if(!art.has(t.src)){const i=new Image();i.src=t.src;rememberArt(t.src,i)}}
 const has=(text,word)=>new RegExp('\\b'+word+'(s|es)?\\b','i').test(text);
 const worldBefore=world;
 world=(sc,lt)=>{worldBefore(sc,lt);const t=(brain.things||[]).filter(t=>has(sc.text||'',t.word)).at(sc.i%2?-1:0),img=t&&art.get(t.src);
@@ -795,15 +840,27 @@ let rangeKey='',rangeCache=[];function shotRanges(){const k=[$('tx').value,words
 function findRanges(){const T=sentenceTimes(),G=new Map();for(const h of brain.shots||[]){if(!h.layers)continue;const k=h.a+'|'+h.b;G.set(k,[...(G.get(k)||[]),h])}
  return [...G.values()].flatMap(g=>{const a=T.findIndex(t=>t.key===g[0].a),b=T.findIndex((t,i)=>i>=a&&t.key===g[0].b);if(a<0||b<0)return [];const s=a?T[a].s:0,d=((T[b+1]?.s??dur)-s)/g.length;return g.map((h,i)=>({s:s+i*d,e:s+(i+1)*d,layers:h.layers,a:h.a,b:h.b}))})}
 const shotAt=t=>shotRanges().find(r=>t>=r.s-.05&&t<r.e-.05);
+function sanitizeSvg(svg){
+ if(typeof DOMParser==='undefined')return String(svg).replace(/<script\b[\s\S]*?<\/script\s*>/gi,'').replace(/<foreignObject\b[\s\S]*?<\/foreignObject\s*>/gi,'').replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,'').replace(/\sfilter="[^"]*"/gi,'');
+ const doc=new DOMParser().parseFromString(String(svg),'image/svg+xml'),root=doc.documentElement;
+ if(!root||root.localName!=='svg'||doc.querySelector('parsererror'))throw Error('AI returned invalid SVG artwork.');
+ root.querySelectorAll('script,foreignObject,iframe,object,embed').forEach(n=>n.remove());
+ for(const el of [root,...root.querySelectorAll('*')])for(const a of [...el.attributes]){
+  const name=a.name.toLowerCase(),value=a.value.trim();
+  if(name.startsWith('on')||name==='filter'||(name==='style'&&/url\s*\(/i.test(value))||((name==='href'||name==='xlink:href')&&!value.startsWith('#')))el.removeAttribute(a.name);
+ }
+ root.querySelectorAll('text').forEach(n=>n.remove());
+ return new XMLSerializer().serializeToString(root);
+}
 function layersOf(svg){if(typeof DOMParser==='undefined')return [svg];const d=new DOMParser().parseFromString(svg,'image/svg+xml'),ids=['back','mid','front'].filter(n=>d.getElementById(n));if(ids.length<2)return [svg];
  return ids.map((n,i)=>{const c=d.cloneNode(true);for(const o of ids)if(o!==n)c.getElementById(o)?.remove();if(i)for(const el of [...c.documentElement.children])if(el.id!==n&&!/defs|style/.test(el.tagName))el.remove();return new XMLSerializer().serializeToString(c)})}
 const toSrc=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
 async function useReply(text){const S=scriptSentences($('tx').value),fresh=[];
  for(const m of text.matchAll(/###\s*(\d+)(?:\s*[-–]\s*(\d+))?([^\n<]*)\n\s*(?:```\w*\s*)?(<svg[\s\S]*?<\/svg>)/g)){
   const a=S[m[1]-1],b=S[(m[2]||m[1])-1];if(!a||!b)continue;
-  let svg=m[4].replace(/<filter[\s\S]*?<\/filter>/g,'').replace(/\sfilter="[^"]*"/g,'').replace(/<text[\s\S]*?<\/text>/g,'');
+  let svg=sanitizeSvg(m[4]);
   if(!/<svg[^>]*\swidth=/.test(svg))svg=svg.replace('<svg','<svg width="1920" height="1080"');if(!svg.includes('xmlns='))svg=svg.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"');
-  const layers=[];for(const l of layersOf(svg)){const src=toSrc(l),img=new Image();img.src=src;try{await img.decode();art.set(src,img);layers.push(src)}catch{}}
+  const layers=[];for(const l of layersOf(svg)){const src=toSrc(l),img=new Image();img.src=src;try{await img.decode();rememberArt(src,img);layers.push(src)}catch{}}
   if(layers.length){fresh.push({id:Math.random().toString(36).slice(2),a:sentKey(a),b:sentKey(b),layers});const idea=m[3].replace(/^[\s|:-]+/,'').trim();if(idea)brain.seen=[...(brain.seen||[]),idea].slice(-60)}}
  const keys=new Set(fresh.map(h=>h.a));brain.shots=[...(brain.shots||[]).filter(h=>!keys.has(h.a)),...fresh];return fresh.length}
 // each drawing becomes a flat picture in the channel colours; only recent ones stay in memory
@@ -936,11 +993,18 @@ if(typeof document!=='undefined'&&document.createElement){
  const k=document.createElement('label');k.innerHTML='OpenRouter key (backup artist, optional)<input type="password" id="orkey">';$('gkey').parentNode.after(k);
  try{$('orkey').value=localStorage.orkey||''}catch{}$('orkey').onchange=()=>{try{localStorage.orkey=$('orkey').value.trim()}catch{}};
  // phone: save inside the browser, then offer the files to download
- window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
- const list=document.createElement('div');$('status').after(list);const renderPlain=render;
- render=async()=>{const root=await navigator.storage.getDirectory();await root.removeEntry('videos',{recursive:true}).catch(()=>{});list.innerHTML='';const lock=await navigator.wakeLock?.request('screen').catch(()=>null);
-  await renderPlain();const d=await root.getDirectoryHandle('videos',{create:true});for await(const h of d.values()){const f=await h.getFile(),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.textContent='Tap to save '+f.name;a.style.cssText='display:block;padding:16px;color:#fff';list.append(a)}
-  for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();lock?.release()};
+ if(!window.showDirectoryPicker)window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
+ const list=document.createElement('div');$('status').after(list);const renderPlain=render;let downloadUrls=[];
+ async function refreshPhoneFiles(){
+  for(const u of downloadUrls)URL.revokeObjectURL(u);downloadUrls=[];list.innerHTML='';
+  const d=await(await navigator.storage.getDirectory()).getDirectoryHandle('videos',{create:true});
+  for await(const h of d.values()){if(h.kind!=='file')continue;const f=await h.getFile(),a=document.createElement('a'),u=URL.createObjectURL(f);downloadUrls.push(u);a.href=u;a.download=f.name;a.textContent='Tap to save '+f.name;a.style.cssText='display:block;padding:16px;color:#fff';list.append(a)}
+ }
+ render=async()=>{renderWakeLock=await navigator.wakeLock?.request('screen').catch(()=>null);
+  try{await renderPlain();for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();await refreshPhoneFiles()}
+  finally{renderWakeLock?.release();renderWakeLock=null;renderBusy=false;updateGenerateButton()}
+ };
+ window.addEventListener('pagehide',()=>{for(const u of downloadUrls)URL.revokeObjectURL(u)});
  $('home').click();if($('model')?.querySelector('[value=base]'))$('model').value='base';
 }
 // ===== SHOW WHAT IS BEING SAID =====
