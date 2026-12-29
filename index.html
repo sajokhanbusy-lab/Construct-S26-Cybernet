@@ -32,7 +32,7 @@ const $=id=>document.getElementById(id), C=$('c'), x=C.getContext('2d');
 let W=1920,H=1080;
 const FPS=24,SR=48000, FONT='"Share Tech Mono",monospace';
 const say=s=>$('status').textContent=s;
-let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false,renderWakeLock=null;
+let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false,renderWakeLock=null,unlockedExportAudio=null;
 let renderBusy=false,asrPromise=null,prepareTimer;
 const cache={};
 const rnd=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
@@ -569,7 +569,7 @@ async function renderWithMediaRecorder(open,id){
  const candidates=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
  const mime=candidates.find(v=>MediaRecorder.isTypeSupported(v))||'';
  if(!mime)throw Error('This browser cannot create a compatible WebM video.');
- const audioCtx=new AudioContext({sampleRate:SR}),videoStream=C.captureStream(FPS),audioOut=audioCtx.createMediaStreamDestination();
+ const audioCtx=unlockedExportAudio||new AudioContext({sampleRate:SR}),videoStream=C.captureStream(FPS),audioOut=audioCtx.createMediaStreamDestination();unlockedExportAudio=audioCtx;
  let source,recorder,done,chunks=[];
  try{
   await audioCtx.resume();
@@ -595,7 +595,7 @@ async function renderWithMediaRecorder(open,id){
   try{if(source&&audioCtx.state!=='closed')source.stop()}catch{}
   for(const track of [...videoStream.getTracks(),...audioOut.stream.getTracks()])track.stop();
   if(recorder&&recorder.state!=='inactive')try{recorder.stop()}catch{}
-  await audioCtx.close().catch(()=>{});
+  await audioCtx.close().catch(()=>{});if(unlockedExportAudio===audioCtx)unlockedExportAudio=null;
  }
 }
 async function render(){
@@ -678,7 +678,7 @@ async function run(fn){
   $('go').disabled=false;updateGenerateButton();
 }
 $('go').onclick=()=>run(transcribe);
-$('make').onclick=()=>run(render);
+$('make').onclick=()=>{if(/Android/i.test(navigator.userAgent)){try{unlockedExportAudio??=new AudioContext({sampleRate:SR});unlockedExportAudio.resume().catch(()=>{})}catch{}}return run(render)};
 $('stop').onclick=()=>cancel=true;
 $('au').onchange=()=>{scenes=[];lines=[];words=[];pcm=null;dur=0;asrPromise=null;updateGenerateButton();say('Audio selected. Paste your script, then click Generate Video.');};
 // Editing the script never requires a separate transcription step.
@@ -1011,7 +1011,7 @@ if(typeof document!=='undefined'&&document.createElement){
  }
  render=async()=>{renderWakeLock=await navigator.wakeLock?.request('screen').catch(()=>null);
   try{await renderPlain();for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();await refreshPhoneFiles()}
-  finally{renderWakeLock?.release();renderWakeLock=null;renderBusy=false;updateGenerateButton()}
+  finally{renderWakeLock?.release();renderWakeLock=null;if(unlockedExportAudio&&unlockedExportAudio.state!=='closed'){await unlockedExportAudio.close().catch(()=>{});unlockedExportAudio=null}renderBusy=false;updateGenerateButton()}
  };
  window.addEventListener('pagehide',()=>{for(const u of downloadUrls)URL.revokeObjectURL(u)});
  $('home').click();if($('model')?.querySelector('[value=base]'))$('model').value='base';
