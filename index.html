@@ -545,22 +545,68 @@ function draw(t){
  if(!scenes.length)return;
  try{paint(t)}catch(err){console.warn(err);x.reset?.();const s=scenes.findLast(c=>c.s<=t)||scenes[0];s.safe=true;try{paint(t)}catch{box(0,0,W,H,'#021a0a')}}
 }
+let thumbnailHooks=['THE HIDDEN COST','WHY YOU OWE','THE RESCUE TRAP'];
+function thumbPhrase(text){
+ const stop=new Set((('the a an and or but if then than of to in on at for from with by as is are was were be been being it its this that these those you your we our they their he she his her i me my do does did can could should would will just very really about into over under after before because what when where which who why how all any some more most much many not no yes so too also only own same such than there here have has had having want wants wanted feel feels feeling make makes made get gets got look looks like think thinks thought know knows knew people person things thing life mind real maybe perhaps every each another again still never always quietly secretly deeply'.
+ split(' ')));
+ const words=String(text||'').toLowerCase().match(/[a-z][a-z'-]{2,}/g)||[],freq={};
+ words.forEach((w,i)=>{if(!stop.has(w)&&w.length>3)freq[w]=(freq[w]||0)+1});
+ return Object.keys(freq).sort((a,b)=>(freq[b]*Math.log(2+words.length)/(1+Math.log(1+freq[a])))-(freq[a]*Math.log(2+words.length)/(1+Math.log(1+freq[b])))).slice(0,8);
+}
+function drawComicThumbnail(hook,index,sc){
+ const cx=760,cy=690,seed=(sc?.seed||index*97)+index*131;
+ const bg=x.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#031a13');bg.addColorStop(.52,'#07100e');bg.addColorStop(1,'#19040a');box(0,0,W,H,bg);
+ const glow=x.createRadialGradient(650,520,20,650,520,850);glow.addColorStop(0,'rgba(255,31,61,.25)');glow.addColorStop(1,'transparent');box(0,0,W,H,glow);
+ x.save();x.globalAlpha=.24;for(let i=0;i<30;i++){const a=i/30*Math.PI*2;x.strokeStyle=i%3?'#668c78':'#ff2440';x.lineWidth=3;x.beginPath();x.moveTo(640,550);x.lineTo(640+Math.cos(a)*1500,550+Math.sin(a)*1100);x.stroke()}x.restore();
+ // comic halftone and panel framing
+ x.save();for(let yy=0;yy<H;yy+=18)for(let xx=0;xx<W*.68;xx+=18){x.fillStyle='rgba(210,255,220,.10)';x.beginPath();x.arc(xx,yy,1.8,0,7);x.fill()}x.restore();
+ // draw a different concrete metaphor for each concept
+ x.save();x.translate(cx,cy);x.rotate(index===1?-.12:index===2?.08:-.07);
+ if(index===0){
+  // cracked contract / debt ledger
+  poly([[-310,-280],[170,-330],[330,-170],[285,270],[-265,300],[-350,80]],'#d9e2dc','#ff2440');
+  x.fillStyle='#101914';x.fillRect(-245,-190,430,48);x.fillStyle='#ff2440';x.fillRect(-245,-190,430,13);
+  for(let i=0;i<5;i++){x.fillStyle='#46574e';x.fillRect(-235,-105+i*54,330-(i%2)*90,12);x.strokeStyle='#b7c6bc';x.lineWidth=3;x.strokeRect(-245,-125+i*54,450,40)}
+  x.strokeStyle='#ff2440';x.lineWidth=22;x.beginPath();x.moveTo(-40,-300);x.lineTo(-5,-80);x.lineTo(-95,30);x.lineTo(40,110);x.lineTo(-10,310);x.stroke();
+  x.fillStyle='#ffd329';x.font='bold 95px Impact, sans-serif';x.textAlign='center';x.fillText('OWED',0,210);
+ }else if(index===1){
+  // snapped chain links
+  x.strokeStyle='#9aa9a7';x.lineWidth=58;x.lineCap='round';for(let i=0;i<5;i++){x.beginPath();x.ellipse(-240+i*112,Math.sin(i*1.3)*35,92,42,-.45,0,Math.PI*2);x.stroke()}
+  x.strokeStyle='#e5eeee';x.lineWidth=10;x.beginPath();x.moveTo(-300,-35);x.lineTo(300,35);x.stroke();
+  x.fillStyle='#ff2440';x.beginPath();x.moveTo(-35,-170);x.lineTo(75,-35);x.lineTo(-15,65);x.lineTo(90,190);x.lineTo(-60,95);x.lineTo(20,-15);x.closePath();x.fill();
+  x.fillStyle='#ffd329';x.font='bold 110px Impact,sans-serif';x.textAlign='center';x.fillText('SNAP',0,265);
+ }else{
+  // cracked mask / split identity
+  x.fillStyle='#e7eee8';x.strokeStyle='#080b09';x.lineWidth=18;x.beginPath();x.moveTo(0,-300);x.quadraticCurveTo(270,-250,230,70);x.lineTo(0,300);x.lineTo(-230,70);x.quadraticCurveTo(-270,-250,0,-300);x.fill();x.stroke();
+  x.fillStyle='#080b09';x.fillRect(-155,-85,95,30);x.fillRect(60,-85,95,30);
+  x.strokeStyle='#ff2440';x.lineWidth=24;x.beginPath();x.moveTo(0,-270);x.lineTo(40,-70);x.lineTo(-35,45);x.lineTo(45,160);x.stroke();
+  x.fillStyle='#ff2440';x.font='bold 100px Impact,sans-serif';x.textAlign='center';x.fillText('WHO?',0,260);
+ }
+ x.restore();
+ // Ezra stays large, on the right, with the same recognisable design.
+ hero(W*.79,H*1.02,1.43,1.2,index===0?'point':index===1?'throw':'wind',.82,24);
+ // bold outlined comic headline, left side only
+ const words=String(hook||'THE HIDDEN COST').toUpperCase().split(/\s+/).slice(0,4);
+ const lines=[];let row='';
+ x.font='bold 174px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+ for(const word of words){const trial=row?row+' '+word:word;if(x.measureText(trial).width>W*.57&&row){lines.push(row);row=word}else row=trial}if(row)lines.push(row);
+ const lineH=Math.min(190,600/Math.max(1,lines.length)),top=220-(lines.length-1)*lineH/2;
+ lines.forEach((line,i)=>{const y=top+i*lineH;x.textAlign='left';x.textBaseline='middle';x.font='bold '+lineH*.88+'px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+  x.lineJoin='round';x.lineWidth=34;x.strokeStyle='#25030b';x.shadowColor='#ff2440';x.shadowBlur=30;x.strokeText(line,72,y,W*.59);
+  x.shadowBlur=0;x.lineWidth=13;x.strokeStyle='#ff2440';x.strokeText(line,72,y,W*.59);
+  x.fillStyle=i===lines.length-1?'#ffd329':'#f5f4ed';x.shadowColor=i===lines.length-1?'#ffb900':'#fff';x.shadowBlur=12;x.fillText(line,72,y,W*.59);x.shadowBlur=0;
+ });
+ // comic impact marks, red arrows and a strong edge vignette
+ x.save();x.strokeStyle='#ff2440';x.lineWidth=15;x.beginPath();x.moveTo(1050,250);x.lineTo(1150,310);x.lineTo(1080,350);x.moveTo(1100,390);x.lineTo(1200,430);x.stroke();x.restore();
+ const vignette=x.createRadialGradient(W*.5,H*.48,H*.25,W*.5,H*.48,W*.8);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(0,0,0,.55)');box(0,0,W,H,vignette);
+ x.strokeStyle='#ff2440';x.lineWidth=10;x.strokeRect(12,12,W-24,H-24);
+}
 async function thumb(dir,open,id){
  size(false);
  for(let v=0;v<3;v++){
-  const a=scenes[scenes.length*v/3|0],b={...a,seed:a.seed+977,place:PLACES[(PLACES.indexOf(a.place)+4)%PLACES.length]};
-  x.reset?.();world(a,2);
-  const cx=W*[.5,.68,.45][v],cy=H*[.5,.4,.5][v];
-  const shape=()=>{x.beginPath();if(v===0){x.moveTo(cx+200,0);for(let k=0;k<=10;k++)x.lineTo(cx+200-k*30+(k%2)*130,k*H/10);x.lineTo(W,H);x.lineTo(W,0)}
-   else if(v===1){x.moveTo(cx-620,cy);x.quadraticCurveTo(cx,cy-560,cx+620,cy);x.quadraticCurveTo(cx,cy+560,cx-620,cy)}
-   else for(let k=0;k<24;k++){const q=k/24*6.283,R=k%2?330:720;x.lineTo(cx+Math.cos(q)*R,cy+Math.sin(q)*R*.7)}x.closePath()};
-  x.save();shape();x.clip();world(b,1);x.restore();
-  shape();x.strokeStyle=RED;x.lineWidth=34;x.stroke();x.strokeStyle='#fff';x.lineWidth=12;x.stroke();
-  hero(W*[.23,.2,.79][v],H*.44+600*1.95,1.95,1,v===2?'wind':'idle',.7,20);
-  const ws=$('title').value.toUpperCase().trim().split(/\s+/),X=W*[.68,.68,.34][v];
-  ws.forEach((s,k)=>{const y=H*.62-(ws.length-1)*110+k*220;pixelWord(s,X,y-70,W*.56,k%2?'#ffd400':'#fff',k)});
+  x.reset?.();drawComicThumbnail(thumbnailHooks[v],v,scenes[Math.floor((scenes.length-1)*v/2)]||scenes[0]);
   const o=new OffscreenCanvas(1280,720);o.getContext('2d').drawImage(C,0,0,1280,720);
-  const f=await open(`thumbnail-${v+1}.jpg`);await f.write(await o.convertToBlob({type:'image/jpeg',quality:.9}));await f.close();
+  const file=await open(`thumbnail-${v+1}.jpg`);await file.write(await o.convertToBlob({type:'image/jpeg',quality:.94}));await file.close();
  }
 }
 async function renderWithMediaRecorder(open,id){
@@ -744,19 +790,45 @@ function applyBrain(){const tok=s=>new Set((s.toLowerCase().match(/[a-z]{4,}/g)|
   for(const c of scenes){if(used.has(c))continue;const v=[...tok(c.text)].filter(w=>k.has(w)).length+(OBJ&&item.spec.objs.filter(o=>OBJ[o].test(c.text)).length);if(v>score){score=v;best=c}}
   if(!best&&brain.ideas.includes(item))best=scenes.find((c,i)=>!used.has(c)&&i>=(brain.ideas.indexOf(item)+.5)*scenes.length/brain.ideas.length);
   if(best){best.custom=item.spec;used.add(best)}}}
-const FORMULAS=[k=>`Why ${k} Is Quietly Running Your Life`,k=>`The ${k} Trap Nobody Talks About`,k=>`What They Never Told You About ${k}`,k=>`Your ${k} Is Not What You Think`];
+function fallbackMetadata(){
+ const script=$('tx').value.trim(),seed=$('title').value.trim(),phrases=thumbPhrase(script),subject=(seed&&seed!=='WAKE UP'?seed:phrases.slice(0,2).join(' ')).trim()||'your mind';
+ const clean=s=>s.replace(/[.!?]+$/,'').trim(),first=scriptSentences(script).map(clean).filter(Boolean);
+ const titleWords=subject.split(/\s+/).slice(0,5).join(' ');
+ const titles=[`Why ${titleWords} Isn't What You Think`,`The Hidden Cost of ${titleWords}`,`When ${titleWords} Becomes a Trap`,`What ${titleWords} Does to Your Mind`,`The Psychology Behind ${titleWords}`];
+ const hooks=[`THE COST OF ${titleWords}`,`THE ${titleWords} TRAP`,`WHAT THEY HIDE`].map(s=>s.toUpperCase().split(/\s+/).slice(0,4).join(' '));
+ const excerpt=first.slice(0,3).join(' ');
+ const description=`Why does ${subject.toLowerCase()} affect us more than we realise? This video explores the psychology behind it — the hidden motives, emotional conflict and patterns that can shape how we think and behave.\n\n${excerpt}\n\nWatch to the end and consider: where does this pattern show up in your own life?\n\nSubscribe for more philosophy and psychology.`;
+ return {titles,hooks,description};
+}
+async function createMetadata(){
+ const fallback=fallbackMetadata(),script=$('tx').value.trim();
+ if(!$('gkey')?.value.trim()&&!$('orkey')?.value.trim())return fallback;
+ try{
+  const raw=await ask(`You are an expert YouTube packaging strategist for a psychology/philosophy channel. Read the complete script and create high-CTR but truthful packaging. No generic clickbait, no invented claims, no keyword stuffing.
+Return ONLY valid JSON with keys: titles (5 distinct titles, each 45-68 characters, specific and curiosity-driven), hooks (3 thumbnail headlines, 2-4 words each, not repeating the titles), description (120-180 words, compelling first two lines, accurately describes the actual argument, naturally uses relevant search phrases, ends with one clear subscribe/comment CTA), hashtags (3-5 relevant tags without #).
+Titles must create an open loop or sharp contradiction. Avoid "nobody talks about", "you won't believe", "the truth about", and repetitive formula templates. Thumbnail hooks must be visually expressible in one strong image.
+Existing video title for context: ${$('title').value}
+SCRIPT:
+${script.slice(0,18000)}`,true);
+  const json=raw.match(/\{[\s\S]*\}/)?.[0];if(!json)throw Error('No metadata JSON');
+  const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\s+/).length<=4).slice(0,3);
+  if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Incomplete metadata');
+  return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
+ }catch(e){console.warn('AI metadata fallback:',e);return fallback}
+}
 const baseThumb=thumb;
 thumb=async(dir,open,id)=>{
- const count={};for(const w of $('tx').value.toLowerCase().match(/[a-z]{5,}/g)||[])if(!/^(about|there|their|would|could|should|because|really|people|being|which|these|those|going|think|thing)/.test(w))count[w]=(count[w]||0)+1;
- const key=(Object.keys(count).sort((a,b)=>count[b]-count[a])[0]||'mind').replace(/^./,c=>c.toUpperCase());
- const score=i=>brain.formulas[i]?brain.formulas[i].sum/brain.formulas[i].n:99,f=[0,1,2,3].sort((a,b)=>score(b)-score(a))[0];
- const titles=[FORMULAS[f](key),...FORMULAS.filter((_,i)=>i!==f).slice(0,2).map(q=>q(key))];
- const old=$('title').value;$('title').value=key.length>9?key:`The ${key} Trap`;await baseThumb(dir,open,id);$('title').value=old;
+ const meta=await createMetadata(),titles=meta.titles;
+ $('title').value=titles[0];
+ thumbnailHooks=meta.hooks;
+ await baseThumb(dir,open,id);
  const sents=scriptSentences($('tx').value),mm=s=>`${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
- const chapters=scenes.filter(c=>c.part||!c.i).filter((c,i,a)=>!i||c.s-a[i-1].s>=10).map(c=>`${mm(c.s)} ${c.text.split(' ').slice(0,5).join(' ')}`);
- const kit=`TITLE: ${titles[0]}\nOTHER TITLES: ${titles.slice(1).join(' | ')}\n\nDESCRIPTION:\n${sents.slice(0,2).join(' ')}\n\n${chapters.length>2?chapters.join('\n')+'\n\n':''}#psychology #philosophy #${key.toLowerCase()}`;
+ const chapters=scenes.filter(c=>c.part||!c.i).filter((c,i,a)=>!i||c.s-a[i-1].s>=10).map(c=>`${mm(c.s)} ${c.text.split(' ').slice(0,6).join(' ')}`);
+ const tags=(meta.hashtags?.length?meta.hashtags:['psychology','philosophy','humanbehaviour']).map(v=>'#'+String(v).replace(/^#/,'').replace(/[^a-z0-9]/gi,'')).filter(v=>v.length>1).join(' ');
+ const kit=`RECOMMENDED TITLE:\n${titles[0]}\n\nOTHER TITLE OPTIONS:\n${titles.slice(1).map((t,i)=>`${i+2}. ${t}`).join('\n')}\n\nTHUMBNAIL HEADLINES:\n${meta.hooks.map((h,i)=>`${i+1}. ${h}`).join('\n')}\n\nDESCRIPTION:\n${meta.description}\n\n${chapters.length>2?'CHAPTERS:\n'+chapters.join('\n')+'\n\n':''}HASHTAGS:\n${tags}`;
  const o=await open('upload-kit.txt');await o.write(kit);await o.close();$('kit').value=kit;
- brain.videos.push({title:titles[0],len:dur,formula:f,timeline:scenes.map(c=>[c.s,c.custom?'custom':c.place])});await saveBrain();listVideos()};
+ brain.videos.push({title:titles[0],len:dur,timeline:scenes.map(c=>[c.s,c.custom?'custom':c.place])});await saveBrain();listVideos()};
+
 let listVideos=()=>{};
 if(document.createElement){
  const main=document.createElement('div');[...document.body.childNodes].filter(n=>n.tagName!=='SCRIPT').forEach(n=>main.append(n));
