@@ -616,7 +616,16 @@ async function render(){
  const id=new Date().toISOString().slice(0,19).replace(/\D/g,'');
  const open=async n=>(await dir.getFileHandle(`${id}-${n}`,{create:true})).createWritable();
  await thumb(dir,open,id);
- if(!window.VideoEncoder||!window.AudioEncoder||!window.AudioData||!window.VideoFrame){
+ let webCodecsReady=!!(window.VideoEncoder&&window.AudioEncoder&&window.AudioData&&window.VideoFrame);
+ if(webCodecsReady){
+  try{
+   const v=await VideoEncoder.isConfigSupported({codec:'avc1.640028',width:W,height:H,bitrate:8000000,framerate:FPS});
+   const a=await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:SR,numberOfChannels:1,bitrate:128000});
+   const o=a.supported?{supported:true}:await AudioEncoder.isConfigSupported({codec:'opus',sampleRate:SR,numberOfChannels:1,bitrate:128000});
+   webCodecsReady=!!(v.supported&&o.supported);
+  }catch{webCodecsReady=false}
+ }
+ if(!webCodecsReady){
   await renderWithMediaRecorder(open,id);
  }else{
  const {Muxer,FileSystemWritableFileStreamTarget}=await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/+esm');
@@ -1054,6 +1063,6 @@ hero=(px,py,s,st,pose,open,wide)=>{if(pose==='idle'||pose==='point'){const m=(st
 // open on the most charged image in the whole script
 const paintBeforeHook=paint;
 paint=t=>{paintBeforeHook(t);if(t<2.4){const all=$('tx').value,name=actFor(all)||'eyes',hit=all.split(/(?<=[.!?])\s+/).find(s=>actFor(s)===name)||$('title').value;
-  x.save();stage(name,t+.3,0);x.restore();const ws=hit.replace(/[^\p{L}\s']/gu,'').trim().split(/\s+/).slice(-4).join(' ').toUpperCase();pixelWord(ws,960,160,1750,'#fff',t)}};
+  const ws=hit.replace(/[^\p{L}\s']/gu,'').trim().split(/\s+/).slice(-4).join(' ').toUpperCase();pixelWord(ws,960,160,1750,'#fff',t)}};
 </script>
 </html>
