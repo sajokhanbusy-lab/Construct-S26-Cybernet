@@ -74,7 +74,26 @@ const CONCEPTS=[
  ['existentialism|camus|kierkegaard','Caspar David Friedrich Wanderer above the Sea of Fog painting'],
  ['grief|mourning|trauma|memory|dissociation','symbolist painting memory grief solitary figure public domain'],
  ['love|intimacy|relationships|attachment','Francois Boucher romantic classical painting embrace public domain'],
- ['anxiety|fear|panic|shame|guilt','Edvard Munch anxiety public domain expressionist painting']
+ ['anxiety|fear|panic|shame|guilt','Edvard Munch anxiety public domain expressionist painting'],
+ ['betrayal|betray|abandonment|abandoned|rejection','symbolist painting betrayal abandoned figure doorway shadow'],
+ ['gaslighting|deception|lie|lying|manipulation','surrealist painting distorted mirror double figure deception'],
+ ['surveillance|watched|monitoring|privacy|observation','George Orwell surveillance eye tower public domain allegorical art'],
+ ['conformity|peer pressure|obedience|crowd psychology','classical painting procession crowd conformity individual'],
+ ['self sabotage|self-sabotage|procrastination|avoidance','symbolist painting figure trapped by own shadow staircase'],
+ ['intimacy|vulnerability|being seen|exposure|understood','symbolist painting two figures face to face emotional intimacy'],
+ ['envy|jealousy|comparison|status anxiety','classical allegorical painting envy mirror social comparison'],
+ ['ambition|success|wealth|status|power','classical allegorical painting ambition throne city'],
+ ['burnout|exhaustion|overwork|fatigue','industrial workers exhausted factory public domain painting'],
+ ['addiction|compulsion|craving|habit loop','symbolist painting chained figure repeating cycle'],
+ ['choice|decision|indecision|uncertainty','Caspar David Friedrich crossroads landscape painting'],
+ ['shame|humiliation|embarrassment|exposure','Edvard Munch shame isolation expressionist painting'],
+ ['trust|betrayal|loyalty|honour','classical painting oath loyalty hands clasped'],
+ ['grip|control|dependency|cling|attachment','symbolist painting hands gripping thread human figure'],
+ ['identity|self image|self-image|authenticity','surrealist portrait double exposure identity painting'],
+ ['time pressure|deadline|urgency|rushing','Salvador Dali melting clocks persistence of memory'],
+ ['communication|conversation|silence|misunderstanding','Edward Hopper people in room quiet conversation painting'],
+ ['freedom|escape|liberation|independence','Eugene Delacroix Liberty Leading the People public domain'],
+ ['memory|nostalgia|past|remembering','surrealist memory landscape public domain painting']
 ];
 const cleanText=ws=>ws.join(' ').toLowerCase().replace(/[^\p{L}\p{N}\s'-]/gu,' ');
 const visualQuery=ws=>{
@@ -216,6 +235,19 @@ async function findPic(q, usedUrls=new Set()){
     if(!reusableCommonsLicense(lic))return null;
     return {url:hit.i.thumburl,source:'Wikimedia Commons',title:hit.p.title,credit:(meta.Artist?.value||meta.Credit?.value||'').replace(/<[^>]*>/g,''),page:hit.i.descriptionurl,license:lic+' — '+(meta.LicenseUrl?.value||'see source page')};
    }).filter(Boolean).slice(0,4);
+  })(),
+  // The Met's Open Access collection: public-domain works only.
+  (async()=>{
+   const u='https://collectionapi.metmuseum.org/public/collection/v1/search?'+new URLSearchParams({q,hasImages:'true',isPublicDomain:'true'});
+   const j=await fetchJson(u,5000),ids=(j.objectIDs||[]).slice(0,4);
+   const items=await Promise.all(ids.map(id=>fetchJson('https://collectionapi.metmuseum.org/public/collection/v1/objects/'+id,5000).catch(()=>null)));
+   return items.filter(v=>v?.isPublicDomain&&v.primaryImageSmall).map(v=>({url:v.primaryImageSmall,source:'The Metropolitan Museum of Art',title:v.title,credit:v.artistDisplayName||'',page:v.objectURL,license:'Public Domain — The Met Open Access'}));
+  })(),
+  // Cleveland Museum of Art Open Access API (CC0 records).
+  (async()=>{
+   const u='https://openaccess-api.clevelandart.org/api/artworks/?'+new URLSearchParams({q,limit:'8',has_image:'1',cc0:'1'});
+   const j=await fetchJson(u,5000);
+   return (j.data||[]).filter(v=>v.images?.web?.url).slice(0,5).map(v=>({url:v.images.web.url,source:'Cleveland Museum of Art',title:v.title,credit:(v.creators||[]).map(c=>c.description||c.artist||'').filter(Boolean).join(', '),page:v.url||'https://www.clevelandart.org/art',license:'CC0 — Cleveland Museum of Art Open Access'}));
   })()
  ]);
  const attempts=[];for(const r of searches)if(r.status==='fulfilled')attempts.push(...r.value);else console.warn('Artwork source search failed',r.reason);
