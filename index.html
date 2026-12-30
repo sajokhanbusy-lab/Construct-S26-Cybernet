@@ -1071,7 +1071,8 @@ paint=t=>{const sc=scenes.findLast(c=>c.s<=t)||scenes[0],p=setPieces().find(p=>t
  if(t<2.6){box(0,0,W,H,`rgba(0,0,0,${t<2.2?1:(2.6-t)*2.5})`);if(t<2.2){glyphs('open',t,g=>eyeShape(g,cl((t-.5)*2),t>1.5?0:-110,'#ff2440'));pixelWord(($('title').value||'WAKE UP').toUpperCase(),960,930,1200,'#fff',t);caption(l,t,960,130)}}
  const mid=dur*.42;if(dur>60&&t>mid&&t<mid+1.4){box(0,330,W,420,'#000e');pixelWord('SYSTEM OVERRIDE',960,540,1800,GR,t)}};
 // No remote text-generation APIs or user keys are required.
-// phone: save inside the browser, then offer the files to download
+if(typeof document!=='undefined'&&document.createElement){
+ // phone: save inside the browser, then offer the files to download
  if(!window.showDirectoryPicker)window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
  const list=document.createElement('div');$('status').after(list);const renderPlain=render;let downloadUrls=[];
  async function refreshPhoneFiles(){
