@@ -1000,24 +1000,34 @@ async function ask(prompt,best){
  throw Error('Gemini models unavailable: '+(last?.message||'no response')+'. Switching to OpenRouter.');
 }
 async function autoDirect(){
- const S=scriptSentences($('tx').value),T=sentenceTimes(),line=i=>`${i+1}. (starts ${T[i].s.toFixed(0)}s, lasts ${((T[i+1]?.s??dur)-T[i].s).toFixed(1)}s) ${S[i]}`;
- const left=()=>{const R=shotRanges();return S.map((_,i)=>i).filter(i=>!R.some(r=>T[i].s>=r.s-.05&&T[i].s<r.e-.05))};
- if(!left().length)return;dead.clear();say('Gemini is reading your whole script…');
- const theme=await ask('In under 120 words: the argument, mood and key ideas of this script, and what each metaphor means.\n'+S.join(' '),true);
- for(let pass=0;pass<2;pass++){const todo=left();
-  for(let k=0;k<todo.length;k+=4){const ids=todo.slice(k,k+4);say(`Drawing sentences ${k+1}–${k+ids.length} of ${todo.length}…`);
-   await useReply(await ask(`You direct and draw a YouTube video. Script theme: ${theme}
-Draw what each sentence MEANS, showing people, actions and places, not literal words.
-Sentences starting before 30s: one shot per 2 to 3 seconds. Later: one shot per 4.5 to 6 seconds (join short sentences). A long sentence gets several shots with the same number.
-For each shot write "### first-last | what we see in under 10 words" then one SVG, width="1920" height="1080" viewBox="0 0 1920 1080". Nothing else. All visible elements go inside <g id="back">, <g id="mid"> or <g id="front">.
-STYLE BIBLE: 2D cybernet, psychological and philosophical. SHOW THE EXACT MOMENT BEING SAID as people doing it: large figures (at least half the frame height) with clear faces, hands and emotion, plus the key object. Someone watching with the sound off must understand it. Never fill a shot with abstract shapes, tunnels or rings alone.
-BRIGHT and bold: thick solid shapes, strong contrast, one vivid accent (neon green, red, cyan or amber) on a dark coloured background that is not pure black. Nothing thin or faint. Grids, circuits and scanlines only as background detail.
-NO words or letters. NO filters. A presenter covers the lower left, so keep the important subject centre or right; keep the bottom 15% plain. No existing characters or logos. Keep each SVG under 6000 characters.
-Already used, so go somewhere new: ${(brain.seen||[]).slice(-30).join('; ')||'nothing yet'}
-Creator's notes: ${(brain.notes||[]).map(n=>n.desc).join('; ')||'none'}
-
-${ids.map(line).join('\n')}`,T[ids[0]].s<30));await saveBrain()}}
- const miss=left();say(miss.length?`${miss.length} sentences use backup scenes, from ${miss.slice(0,6).map(i=>`${T[i].s/60|0}:${String(T[i].s%60|0).padStart(2,'0')}`).join(', ')}.`:'Every sentence has its own drawing.')}
+ // One directing pass for the entire timeline. The model writes a shot list;
+ // Construct renders it locally instead of asking a provider to draw every SVG.
+ const S=scriptSentences($('tx').value),T=sentenceTimes();
+ if(!scenes.length)return;
+ const localPlan=sc=>[sc.text||'human condition',...((sc.text||'').match(/[a-z]{5,}/gi)||[])].slice(0,5).join(' ');
+ let plan=[],provider='local director';
+ const key=$('gkey')?.value.trim()||$('orkey')?.value.trim();
+ if(key){
+  try{
+   dead.clear();say('AI Director is planning the film…');
+   const brief=scenes.map((sc,i)=>({scene:i+1,start:Math.round(sc.s),duration:Math.round((scenes[i+1]?.s??dur)-sc.s),line:(sc.text||'').slice(0,240)}));
+   const answer=await ask('Act as an independent cinematic film director for a dark philosophical psychology YouTube film. Create a DISTINCT visual plan for every numbered scene. Read the whole script as one argument, then give each scene a concrete, filmable visual metaphor that advances the argument. Vary location, subject, scale, camera angle, action, colour accent and emotional temperature. Do not repeat a composition, metaphor, location or action. Avoid generic tunnels, floating symbols and abstract filler. Output ONLY valid JSON: an array of objects with keys "scene" (number), "visual" (8-18 words describing the scene), "camera" (one of wide, close, low, overhead, tracking, profile), and "mood" (one word). No markdown.\nSCENES:\n'+JSON.stringify(brief),false);
+   const raw=answer.slice(answer.indexOf('['),answer.lastIndexOf(']')+1);
+   const parsed=JSON.parse(raw);
+   if(Array.isArray(parsed)){plan=parsed;provider='AI Director'}
+  }catch(e){console.warn('Remote director unavailable; local director is taking over:',e);say('AI provider unavailable. Local Director is planning the film…')}
+ }
+ const used=new Set();
+ for(let i=0;i<scenes.length;i++){
+  const sc=scenes[i],p=plan.find(v=>Number(v.scene)===i+1),desc=String(p?.visual||localPlan(sc));
+  // Give each scene a unique composition seed and a semantic visual brief.
+  sc.directorText=desc;sc.camera=p?.camera||['wide','close','low','overhead','tracking','profile'][(i+videoSeed)%6];
+  sc.mood=p?.mood||'uneasy';sc.custom=parse(desc+' '+sc.text);
+  sc.seed=(videoSeed+i*7919+(i+1)*Math.floor(rnd(videoSeed+i)*99991))>>>0;
+  let sig=desc.toLowerCase();if(used.has(sig)){sc.custom.hue=(sc.custom.hue??(i*47))+(i*31)%360;sc.seed+=i*101}used.add(sig);
+ }
+ say(`${provider}: directed ${scenes.length} scenes in one planning pass. Construct is rendering locally.`);
+}
 const cutsBefore=cutTimes;
 cutTimes=()=>{const R=shotRanges();return [...new Set([...cutsBefore().filter(t=>!R.some(r=>t>r.s-2&&t<r.e)),...R.flatMap(r=>[r.s,r.e])])].filter(t=>t<dur-.5).sort((a,b)=>a-b)};
 const worldPlain=world;
@@ -1117,12 +1127,12 @@ async function askOR(prompt){
 
 
 if(typeof document!=='undefined'&&document.createElement){
- const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — Gemini + OpenRouter fallback</h3>
- <p>Gemini directs the scenes first. If it is unavailable or rate-limited, OpenRouter takes over. Keys stay in this browser.</p>
+ const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — local film direction + optional AI</h3>
+ <p>The Director creates one film-wide shot plan, then Construct renders scenes locally. Gemini / OpenRouter are optional creative consultants; local direction works without keys.</p>
  <label>Gemini API key <input type="password" id="gkey" autocomplete="off"></label>
  <label>OpenRouter API key (backup) <input type="password" id="orkey" autocomplete="off"></label>
- <button id="direct" type="button">Draw my scenes</button>
- <button id="redraw" type="button">Redraw everything</button>
+ <button id="direct" type="button">Direct this film</button>
+ <button id="redraw" type="button">Create a new visual direction</button>
  <button id="one" type="button">Redraw preview scene</button>`;
  $('make').before(p);
  try{$('gkey').value=localStorage.gem||'';$('orkey').value=localStorage.orkey||''}catch{}
@@ -1134,10 +1144,15 @@ if(typeof document!=='undefined'&&document.createElement){
    try{localStorage.gem=$('gkey').value.trim();localStorage.orkey=$('orkey').value.trim()}catch{}
    if(!pcm||!words.length)await transcribe();
    prep?.();
-   if(!$('gkey').value.trim()&&!$('orkey').value.trim())throw Error('Add a Gemini key or an OpenRouter key first.');
+   // A fresh seed and an empty active-shot set prevent last video's drawings
+   // from being silently replayed. A small archive keeps the training history.
+   videoSeed=(Math.random()*1e9)|0;
+   brain.shotArchive=[...(brain.shotArchive||[]),...(brain.shots||[])].slice(-80);
+   brain.shots=[];rangeKey='';
+   await prepare();
    await autoDirect();
-   const msg=$('status').textContent;
-   await prepare();planPieces();say(msg+' Check the preview, then generate the video.');
+   planPieces();await saveBrain();
+   say($('status').textContent+' Check the preview, then generate the video.');
   }catch(e){console.error(e);if(words.length)await prepare().catch(()=>{});say('AI director: '+e.message)}
   finally{ids.forEach(id=>$(id).disabled=false);updateGenerateButton()}
  };
@@ -1195,6 +1210,8 @@ function stage(name,t,i){const c=COL[((i+videoSeed)%4+4)%4],g=x.createRadialGrad
  x.save();const close=i%3===1,k=(close?1.3:1)+t*.02,flip=i%2;x.translate(1100,620);x.scale(k,k);x.translate(-1100,-620);if(flip&&name!=='call'&&name!=='debt'){x.translate(2200,0);x.scale(-1,1)}ACTS[name](t,c);x.restore()}
 const worldBeforeActs=world;
 world=(sc,lt)=>{if(!sc.safe&&shotAt(sc.s)){sc.directed=true;return worldBeforeActs(sc,lt)}
+ // AI/local director briefs take priority over the old repetitive keyword stage.
+ if(sc.custom&&!sc.safe){sc.directed=true;return worldBeforeActs(sc,lt)}
  let name=actFor(sc.text||'')||actFor((scenes[sc.i-1]?.text||'')+' '+(scenes[sc.i+1]?.text||''))||['talk','mind','leave','eyes'][sc.i%4];
  sc.directed=sc.i%5!==3;stage(name,lt,sc.i)};
 // a new picture every few seconds during the first half minute
