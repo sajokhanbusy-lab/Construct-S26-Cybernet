@@ -18,7 +18,7 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 <label>Video title (also used on your YouTube thumbnail) <input id="title" value="WAKE UP" maxlength="40"></label>
 <label>Your own pictures (optional) <input type="file" id="pics" accept="image/*" multiple></label>
 <label><input type="checkbox" id="web"> Find openly licensed pictures online</label>
-<label><input type="checkbox" id="ai" checked> Local AI director (runs on this device; no API key)</label>
+<label><input type="checkbox" id="ai" checked> Optional local AI fallback (experimental)</label>
 <label>Speech accuracy <select id="model"><option value="base">Faster</option><option value="small">Better</option></select></label>
 <button id="go" type="button">Transcribe (optional preview)</button>
 <label>Transcript / exact script (paste your final script here; only complete sentences that match the recording will appear)<textarea id="tx" rows="12" placeholder="Paste your script here. Generate Video will transcribe the audio automatically if needed. Sentences that do not align confidently with the audio are hidden."></textarea></label>
@@ -321,7 +321,7 @@ async function prepare(){
  for(let i=0;i<count;i++){const s=cuts[i],e=cuts[i+1]??dur,text=words.filter(w=>w.s>=s&&w.s<e).map(w=>w.w).join(' ');
   const place=pick(PLACES,KEYS,scenes.map(c=>c.place),Object.values(KEYS).some(k=>k.test(text))?text:blockNo(s+.1)[1][blockNo(s+.1)[0]]||text,videoSeed+i),sign=pick(Object.keys(ICONS),SIGNS,scenes.map(c=>c.sign),text,videoSeed+i*3);
   scenes.push({s,i,text,place,sign,seed:videoSeed+i*131,lines:matched.filter(l=>l[0].s<e&&l.at(-1).e>s-.2)})}
- applyBrain();if($('ai').checked)await direct().catch(err=>console.warn('AI director skipped',err));
+ applyBrain();if($('ai').checked)await direct().catch(err=>console.warn('Optional local AI director skipped',err));
  const own=[...$('pics').files],used=new Set();
  for(const c of scenes){
   if(own[c.i])c.pic=await createImageBitmap(own[c.i]).then(tint).catch(()=>null);
@@ -1071,8 +1071,46 @@ paint=t=>{const sc=scenes.findLast(c=>c.s<=t)||scenes[0],p=setPieces().find(p=>t
  const l=sc.lines.concat(scenes[sc.i-1]?.lines||[]).find(q=>t>=q[0].s-.08&&t<=q.at(-1).e+.12);if(p)caption(l,t,960,960);
  if(t<2.6){box(0,0,W,H,`rgba(0,0,0,${t<2.2?1:(2.6-t)*2.5})`);if(t<2.2){glyphs('open',t,g=>eyeShape(g,cl((t-.5)*2),t>1.5?0:-110,'#ff2440'));pixelWord(($('title').value||'WAKE UP').toUpperCase(),960,930,1200,'#fff',t);caption(l,t,960,130)}}
  const mid=dur*.42;if(dur>60&&t>mid&&t<mid+1.4){box(0,330,W,420,'#000e');pixelWord('SYSTEM OVERRIDE',960,540,1800,GR,t)}};
-// No remote text-generation APIs or user keys are required.
+// Gemini: the best model for the first 30 seconds, the lighter ones for the rest
+const GEM=['gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'],dead=new Set();
+async function ask(prompt,best){let busy=0;for(;;){const m=GEM.find((m,i)=>!dead.has(m)&&(best||i));
+  if(!m)throw Error('No free requests left for now. Finished drawings are saved; try again tomorrow.');
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:60000}})});
+  const j=await r.json().catch(()=>({}));if(r.ok)return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+  if(r.status===404||/per ?day|limit: 0\b/i.test(JSON.stringify(j))||busy>2){dead.add(m);busy=0;continue}
+  if(r.status!==429&&r.status<500)throw Error(j.error?.message||'Gemini request failed');
+  busy++;const wait=parseFloat(j.error?.details?.find(d=>d.retryDelay)?.retryDelay)||30;say(`Gemini is busy. Waiting ${Math.ceil(wait)} seconds…`);await new Promise(ok=>setTimeout(ok,wait*1000+1000))}}
+
+// Gemini is primary; OpenRouter free models are the fallback.
+
 if(typeof document!=='undefined'&&document.createElement){
+ const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — Gemini + OpenRouter fallback</h3>
+ <p>Gemini directs the scenes first. If it is unavailable or rate-limited, OpenRouter takes over. Keys stay in this browser.</p>
+ <label>Gemini API key <input type="password" id="gkey" autocomplete="off"></label>
+ <label>OpenRouter API key (backup) <input type="password" id="orkey" autocomplete="off"></label>
+ <button id="direct" type="button">Draw my scenes</button>
+ <button id="redraw" type="button">Redraw everything</button>
+ <button id="one" type="button">Redraw preview scene</button>`;
+ $('make').before(p);
+ try{$('gkey').value=localStorage.gem||'';$('orkey').value=localStorage.orkey||''}catch{}
+ $('gkey').onchange=()=>{try{localStorage.gem=$('gkey').value.trim()}catch{}};
+ $('orkey').onchange=()=>{try{localStorage.orkey=$('orkey').value.trim()}catch{}};
+ const runDirector=async prep=>{
+  const ids=['direct','redraw','one','make'];ids.forEach(id=>$(id).disabled=true);
+  try{
+   try{localStorage.gem=$('gkey').value.trim();localStorage.orkey=$('orkey').value.trim()}catch{}
+   if(!pcm||!words.length)await transcribe();
+   prep?.();
+   if(!$('gkey').value.trim()&&!$('orkey').value.trim())throw Error('Add a Gemini key or an OpenRouter key first.');
+   await autoDirect();
+   const msg=$('status').textContent;
+   await prepare();planPieces();say(msg+' Check the preview, then generate the video.');
+  }catch(e){console.error(e);if(words.length)await prepare().catch(()=>{});say('AI director: '+e.message)}
+  finally{ids.forEach(id=>$(id).disabled=false);updateGenerateButton()}
+ };
+ $('direct').onclick=()=>runDirector();
+ $('redraw').onclick=()=>runDirector(()=>{brain.shots=[];rangeKey=''});
+ $('one').onclick=()=>runDirector(()=>{const r=shotAt(dur*$('scrub').value/1000);if(r)brain.shots=brain.shots.filter(h=>h.a!==r.a||h.b!==r.b);rangeKey=''});
  // phone: save inside the browser, then offer the files to download
  if(!window.showDirectoryPicker)window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
  const list=document.createElement('div');$('status').after(list);const renderPlain=render;let downloadUrls=[];
