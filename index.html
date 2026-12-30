@@ -1172,10 +1172,10 @@ async function ask(prompt,best){
 }
 
 if(typeof document!=='undefined'&&document.createElement){
- const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — local film direction + optional AI</h3>
- <p>The Director creates one film-wide shot plan, then Construct renders scenes locally. Gemini / OpenRouter are optional creative consultants; local direction works without keys.</p>
+ const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — Gemini + OpenRouter + Construct Cybernet</h3>
+ <p>Gemini and OpenRouter independently direct the film in parallel. Construct combines their shot direction with its 32-environment cybernetic graphics library and renders locally. Without keys, the resident local director still works.</p>
  <label>Gemini API key <input type="password" id="gkey" autocomplete="off"></label>
- <label>OpenRouter API key (backup) <input type="password" id="orkey" autocomplete="off"></label>
+ <label>OpenRouter API key (co-director) <input type="password" id="orkey" autocomplete="off"></label>
  <button id="direct" type="button">Direct this film</button>
  <button id="redraw" type="button">Create a new visual direction</button>
  <button id="one" type="button">Redraw preview scene</button>`;
