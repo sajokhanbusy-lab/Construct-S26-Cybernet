@@ -795,7 +795,7 @@ for(const id of ['pics','web'])$(id).onchange=()=>{if(pcm)run(prepare)};
 $('model').onchange=()=>{asrPromise=null;words=[];pcm=null;scenes=[];updateGenerateButton()};
 $('title').oninput=$('scrub').oninput=()=>draw(dur*$('scrub').value/1000);
 // ===== STUDIO BRAIN =====
-let brain={ideas:[],envs:[],notes:[],videos:[],weights:{},formulas:{},sceneLen:3.8},home=null,clip=null;
+let brain={ideas:[],envs:[],notes:[],videos:[],weights:{},formulas:{},sceneLen:5.6},home=null,clip=null;
 async function saveBrain(){if(!home)return;const f=await(await home.getFileHandle('construct-brain.json',{create:true})).createWritable();await f.write(JSON.stringify(brain));await f.close()}
 // reading the script: a lone line break is not a new sentence; a blank line ends a block only after . ! ?
 function blocks(t){const out=[];let cur='';for(const part of String(t).replace(/\r/g,'').split(/\n\s*\n/)){cur+=' '+part.replace(/\s*\n\s*/g,' ').trim();if(/[.!?…]["”’')]*\s*$/.test(cur)){out.push(cur.trim());cur=''}}if(cur.trim())out.push(cur.trim());return out}
@@ -885,7 +885,7 @@ thumb=async(dir,open,id)=>{
  const tags=(meta.hashtags?.length?meta.hashtags:['psychology','philosophy','humanbehaviour']).map(v=>'#'+String(v).replace(/^#/,'').replace(/[^a-z0-9]/gi,'')).filter(v=>v.length>1).join(' ');
  const kit=`RECOMMENDED TITLE:\n${titles[0]}\n\nOTHER TITLE OPTIONS:\n${titles.slice(1).map((t,i)=>`${i+2}. ${t}`).join('\n')}\n\nTHUMBNAIL HEADLINES:\n${meta.hooks.map((h,i)=>`${i+1}. ${h}`).join('\n')}\n\nDESCRIPTION:\n${meta.description}\n\n${chapters.length>2?'CHAPTERS:\n'+chapters.join('\n')+'\n\n':''}HASHTAGS:\n${tags}`;
  const o=await open('upload-kit.txt');await o.write(kit);await o.close();$('kit').value=kit;
- brain.videos.push({title:titles[0],len:dur,timeline:scenes.map(c=>[c.s,c.custom?'custom':c.place])});await saveBrain();listVideos()};
+ brain.videos.push({title:titles[0],len:dur,thesis:brain.director&&brain.director.lastFilm?brain.director.lastFilm.thesis:'',timeline:scenes.map(c=>[c.s,c.cyberType||c.place]),sceneData:scenes.map(c=>({start:c.s,environment:c.cyberType||c.place,camera:c.camera,motif:c.motif,meaning:c.directorMeaning})),metrics:{}});brain.videos=brain.videos.slice(-100);await saveBrain();listVideos()};
 
 let listVideos=()=>{};
 if(document.createElement){
@@ -924,11 +924,14 @@ if(document.createElement){
     const spec={objs,hue:(hue+360)%360,noir:(R+G+B)/(d.length/4*3)<70};brain.envs.push({desc:objs.join(' '),spec});preview(spec)}}
   note('Learned. New original scenes use the objects and colours it saw.')});
  $('teach').onclick=need(async()=>{const v=brain.videos[$('vid').value];if(!v)return note('Make a video first.');
-  const ctr=+$('ctr').value,ratio=secs($('avd').value)/v.len,out=[];
-  if(ctr){const f=brain.formulas[v.formula]||={sum:0,n:0};f.sum+=ctr;f.n++;out.push('title style score updated')}
-  if(ratio){brain.sceneLen=clamp((brain.sceneLen+(ratio<.4?-.4:ratio>.55?.2:0)-2.6)/2.4)*2.4+2.6;out.push(`scenes now about ${brain.sceneLen.toFixed(1)}s`)}
-  for(const d of $('drops').value.split(',').filter(Boolean)){const hit=v.timeline.filter(a=>a[0]<=secs(d)).at(-1);if(hit){brain.weights[hit[1]]=(brain.weights[hit[1]]||0)-1;out.push('marked down: '+hit[1])}}
-  note('Learned: '+(out.join(', ')||'enter some numbers first'))});
+  brain.director=brain.director||{films:[],motifs:[],environmentScores:{},cameraScores:{},lessons:[],feedback:[],totalFilms:0};
+  const ctr=+$('ctr').value,ratio=secs($('avd').value)/v.len,out=[],drops=$('drops').value.split(',').filter(Boolean).map(secs).filter(Number.isFinite);
+  v.metrics={ctr:ctr||null,avd:$('avd').value,retentionRatio:Number.isFinite(ratio)?ratio:null,drops:drops,at:new Date().toISOString()};
+  if(ctr>0){brain.director.feedback.push({video:v.title,ctr:ctr,kind:'packaging',at:new Date().toISOString()});out.push('recorded thumbnail/title CTR (packaging signal, not scene proof)')}
+  if(Number.isFinite(ratio)&&ratio>0){brain.sceneLen=Math.max(4.5,Math.min(7,brain.sceneLen+(ratio<.38?-.35:ratio>.58?.25:ratio<.48?-.1:.08)));out.push('future shot target '+brain.sceneLen.toFixed(1)+'s')}
+  for(const d of drops){const hit=(v.sceneData||[]).filter(a=>a.start<=d).at(-1);if(hit){const env=hit.environment;brain.director.environmentScores[env]=(brain.director.environmentScores[env]||0)-2;brain.weights[env]=(brain.weights[env]||0)-1;brain.director.lessons.push('Viewer drop-off at '+d.toFixed(1)+'s in '+env+'; test a stronger visual change or clearer metaphor.');out.push('flagged '+env+' at '+d.toFixed(1)+'s')}}
+  brain.director.lessons=brain.director.lessons.slice(-40);brain.director.feedback=brain.director.feedback.slice(-100);
+  note('Learning updated: '+(out.join('; ')||'enter performance data first.'));await saveBrain()});
 }
 // ===== teach it new things =====
 const art=new Map();
@@ -1019,7 +1022,7 @@ async function askGemini(prompt,best){
  const candidates=(best?GEM:GEM.slice(1)).filter(m=>!dead.has(m));let last;
  for(const m of candidates){
   try{
-   const r=await providerFetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:best?1200:12000}})},15000);
+   const r=await providerFetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':$('gkey').value.trim()},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:prompt.length>3000?12000:(best?1200:12000)}})},15000);
    const j=await r.json().catch(()=>({}));
    if(r.ok){const answer=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(answer)return answer;throw Error('Gemini returned an empty response.')}
    const message=j.error?.message||('Gemini HTTP '+r.status);
@@ -1073,7 +1076,7 @@ cutTimes=()=>{
  const aligned=alignScriptToAudio($('tx').value),starts=aligned.map(s=>s[0]&&s[0].s).filter(Number.isFinite).sort((a,b)=>a-b),cuts=[0];let at=0,guard=0;
  while(at<dur-1.2&&guard++<2000){const min=at+4.5,max=Math.min(at+7,dur-0.8);if(max<=min)break;
   const candidates=starts.filter(t=>t>=min&&t<=max&&!cuts.some(c=>Math.abs(c-t)<.12));let next;
-  if(candidates.length)next=candidates.reduce((best,t)=>Math.abs(t-(at+5.7))<Math.abs(best-(at+5.7))?t:best,candidates[0]);else next=Math.min(at+5.7,max);
+  if(candidates.length)next=candidates.reduce((best,t)=>Math.abs(t-(at+Math.max(4.5,Math.min(7,brain.sceneLen||5.7))))<Math.abs(best-(at+Math.max(4.5,Math.min(7,brain.sceneLen||5.7))))?t:best,candidates[0]);else next=Math.min(at+Math.max(4.5,Math.min(7,brain.sceneLen||5.7)),max);
   if(next<=at+.1)break;cuts.push(next);at=next}
  return cuts.filter((v,i)=>i===0||v-cuts[i-1]>=3.8)
 };
