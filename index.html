@@ -450,7 +450,8 @@ async function direct(){
   const r=await direct.e.chat.completions.create({max_tokens:12,temperature:.5,messages:[{role:'user',content:`Sentence: "${sc.text}"\nReply with two words that best picture it. First a place from: ${PLACES.join(', ')}. Then a symbol from: ${Object.keys(ICONS).join(', ')}.`}]});
   const a=r.choices[0].message.content.toLowerCase(),prev=scenes[sc.i-1],p=PLACES.find(p=>a.includes(p)),g=Object.keys(ICONS).find(g=>a.split(/[^a-z]+/).includes(g));
   if(p&&p!==prev?.place)sc.place=p;if(g)sc.sign=g;seen[sc.text]={place:sc.place,sign:sc.sign};
-  if(performance.now()-t0>25000){say('AI too slow on this laptop; keywords used for the rest.');break}}
+  if(performance.now()-t0>25000){say('Local AI is taking too long; keyword direction fills the rest.');break}}
+ direct.seen=seen;
 }
 const hsl=(h,s,l)=>`hsl(${(h%360+360)%360} ${s}% ${l}%)`;
 function box(a,b,c,d,f){x.fillStyle=f;x.fillRect(a,b,c,d)}
@@ -1088,7 +1089,8 @@ if(typeof document!=='undefined'&&document.createElement){
   finally{renderWakeLock?.release();renderWakeLock=null;if(unlockedExportAudio&&unlockedExportAudio.state!=='closed'){await unlockedExportAudio.close().catch(()=>{});unlockedExportAudio=null}renderBusy=false;updateGenerateButton()}
  };
  window.addEventListener('pagehide',()=>{for(const u of downloadUrls)URL.revokeObjectURL(u)});
- // Folder access is requested only after the user taps Choose training folder.if($('model')?.querySelector('[value=base]'))$('model').value='base';
+ // Folder access is requested only after the user taps Choose training folder.
+ if($('model')?.querySelector('[value=base]'))$('model').value='base';
 }
 // ===== SHOW WHAT IS BEING SAID =====
 const COL=[['#0c3b25','#39ff7a','#f2fff6'],['#4a0a1a','#ff3355','#fff1f3'],['#08304a','#2fd8ff','#f0fbff'],['#3c2a06','#ffc933','#fffaf0']];
