@@ -1013,7 +1013,7 @@ async function providerFetch(url,options={},ms=15000){
  catch(e){if(e.name==='AbortError')throw Error('Request timed out after '+Math.round(ms/1000)+' seconds.');throw e}
  finally{clearTimeout(timer)}
 }
-async function ask(prompt,best){
+async function askGemini(prompt,best){
  const candidates=(best?GEM:GEM.slice(1)).filter(m=>!dead.has(m));let last;
  for(const m of candidates){
   try{
@@ -1156,7 +1156,16 @@ async function askOR(prompt){
  }
  throw Error('OpenRouter backup failed: '+(last||'no free model answered'));
 }
-
+// Gemini is primary when configured; OpenRouter is a real fallback, not a label.
+async function ask(prompt,best){
+ let geminiError;
+ if($('gkey')?.value.trim()){
+  try{return await askGemini(prompt,best)}catch(e){geminiError=e;console.warn('Gemini failed; handing the request to OpenRouter:',e)}
+ }
+ if($('orkey')?.value.trim())return askOR(prompt);
+ if(geminiError)throw geminiError;
+ throw Error('No AI provider key is configured. The local director will be used.');
+}
 
 if(typeof document!=='undefined'&&document.createElement){
  const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — local film direction + optional AI</h3>
