@@ -1035,38 +1035,48 @@ async function askGemini(prompt,best){
 }
 async function autoDirect(){
  if(!scenes.length)return;
- const localPlan=sc=>[sc.text||'human condition',...((sc.text||'').match(/[a-z]{5,}/gi)||[])].slice(0,5).join(' ');
- const brief=scenes.map((sc,i)=>({scene:i+1,start:Math.round(sc.s),duration:Math.max(1,Math.round((scenes[i+1]?.s??dur)-sc.s)),line:(sc.text||'').slice(0,260)}));
- const base='You are directing a premium, dark philosophical psychology film. Read the complete script as one argument, not isolated captions. Every shot must advance the argument and show its psychological meaning through a concrete visual event. No generic stock montage, repeated tunnels, floating symbols or same central silhouette. Use varied locations, scale, lens, composition, subject, action, light, colour and emotional temperature. Visual language: Matrix rain, cyberpunk megacities, brutalist server architecture, digital rituals, neon circuitry, corrupted interfaces, data oceans, holographic psychology, synthetic memory, cybernetic machinery, dystopian surveillance. Keep images legible and cinematic, not cluttered. Output only valid JSON, no markdown.';
- const gPrompt=base+'\nFor every scene return: scene (number), visual (18-30 words, precise filmable description), camera (wide, close, low, overhead, tracking, profile, macro, dutch, aerial), mood (one word), action (a visible action). Do not repeat visual metaphors or locations.\nSCENES:\n'+JSON.stringify(brief);
- const oPrompt=base+'\nAct as the cyber-world production designer, independently. For every scene choose one environment from this library: megacity, server_cathedral, neural_web, data_ocean, glitch_mirror, surveillance_grid, digital_prison, hologram_lab, orbital_station, neon_market, memory_archive, circuit_forest, quantum_core, rain_alley, firewall_gate, synthetic_desert, code_temple, robot_factory, red_void, cyber_subway, signal_tower, virtual_court, biometric_chamber, corrupted_home. Also return scene (number), environment, motif (specific visual object), movement (one camera or object movement), accent (green, red, cyan, amber, violet). Make every scene different.\nSCENES:\n'+JSON.stringify(brief);
- const parseArray=v=>{if(!v)return [];const a=v.indexOf('['),b=v.lastIndexOf(']');if(a<0||b<=a)return [];try{const p=JSON.parse(v.slice(a,b+1));return Array.isArray(p)?p:[]}catch{return []}};
- let gp=[],op=[],providers=[];
- say('AI Director: Gemini and OpenRouter are designing the film in parallel…');dead.clear();
+ brain.director=brain.director||{films:[],motifs:[],environmentScores:{},cameraScores:{},lessons:[],feedback:[],totalFilms:0};
+ const script=$('tx').value.trim(),story=scenes.map((sc,i)=>({scene:i+1,start:+sc.s.toFixed(2),end:+((scenes[i+1]?scenes[i+1].s:dur)).toFixed(2),duration:+(((scenes[i+1]?scenes[i+1].s:dur)-sc.s)).toFixed(2),spoken_text:(sc.text||'').slice(0,360)}));
+ const memory={recentFilms:brain.director.films.slice(-5),recentMotifs:brain.director.motifs.slice(-45),environmentScores:brain.director.environmentScores,cameraScores:brain.director.cameraScores,lessons:brain.director.lessons.slice(-12),preferredSceneLength:brain.sceneLen};
+ const system='You are the lead film director and visual storyteller for a premium philosophy and psychology channel. Understand the complete script as one coherent argument: thesis, development, turning point and payoff. Do not illustrate keywords literally. Infer the psychological mechanism, emotional defence, social dynamic and intended viewer realisation. Translate abstract ideas into concrete, legible cinematic events. Maintain continuity while varying location, scale, lens, composition, subject, action, movement, light, colour and emotional temperature. Dark cybernetic visual language: Matrix code, neon megacities, brutalist server architecture, neural systems, corrupted interfaces, synthetic memories, data oceans, holographic laboratories, surveillance dystopias, digital rituals and cybernetic machinery. Use these as a rich language, not repetitive wallpaper. Avoid generic stock montage, random icons, repeated tunnels and identical silhouettes. Respect the script; do not invent facts.';
+ const schema='Return only JSON: {"film":{"thesis":"one sentence","emotional_arc":["..."],"visual_grammar":"...","palette":"..."},"scenes":[{"scene":1,"meaning":"psychological meaning of this line","visual":"specific filmable image, 25-45 words","action":"visible event","environment":"one supplied environment","motif":"distinctive visual metaphor","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"camera or subject movement","mood":"one word","accent":"green|red|cyan|amber|violet","hold":"short|normal|long","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Use each scene number exactly once. Shots should last 4.5-7 seconds where possible; hold communicates emphasis, supplied audio timing is authoritative.';
+ const context='\nENVIRONMENT LIBRARY: '+CYBER_ENV.join(', ')+'\nLEARNING MEMORY:\n'+JSON.stringify(memory)+'\nCOMPLETE SCRIPT:\n'+script+'\nAUDIO-ALIGNED SCENE WINDOWS:\n'+JSON.stringify(story);
+ const gpmt=system+'\nYou are narrative director. Prioritise interpretation, story arc, composition, emotional progression and metaphors. '+schema+context;
+ const opmt=system+'\nYou are production designer and second director. Independently interpret the script; challenge generic ideas and select distinctive cyber environments, props, motifs, movement, transitions and palette. '+schema+context;
+ const parsePlan=v=>{if(!v)return null;let raw=String(v).trim(),obj;try{obj=JSON.parse(raw)}catch(e){const aa=raw.indexOf('{'),bb=raw.lastIndexOf('}');if(aa<0||bb<=aa)return null;try{obj=JSON.parse(raw.slice(aa,bb+1))}catch(err){return null}}const arr=Array.isArray(obj)?obj:obj.scenes;return Array.isArray(arr)?{film:obj.film||{},scenes:arr}:null};
+ let gp=null,op=null,providers=[];say('AI Director: interpreting the complete argument; Gemini and OpenRouter are directing independently…');dead.clear();
  const jobs=[];
- if($('gkey')?.value.trim())jobs.push(askGemini(gPrompt,false).then(v=>{gp=parseArray(v);if(gp.length)providers.push('Gemini')}).catch(e=>console.warn('Gemini director pass:',e)));
- if($('orkey')?.value.trim())jobs.push(askOR(oPrompt).then(v=>{op=parseArray(v);if(op.length)providers.push('OpenRouter')}).catch(e=>console.warn('OpenRouter director pass:',e)));
- if(jobs.length)await Promise.all(jobs);
- const usedDesc=new Set(),usedEnv=new Set();
+ if($('gkey')&&$('gkey').value.trim())jobs.push(askGemini(gpmt,true).then(v=>{gp=parsePlan(v);if(gp)providers.push('Gemini')}).catch(e=>console.warn('Gemini director pass:',e)));
+ if($('orkey')&&$('orkey').value.trim())jobs.push(askOR(opmt).then(v=>{op=parsePlan(v);if(op)providers.push('OpenRouter')}).catch(e=>console.warn('OpenRouter director pass:',e)));
+ await Promise.allSettled(jobs);
+ const ga=new Map(((gp&&gp.scenes)||[]).map(v=>[Number(v.scene),v])),oa=new Map(((op&&op.scenes)||[]).map(v=>[Number(v.scene),v])),envUse=new Set(),motifUse=new Set(),cameraUse=new Set();
+ const localMeaning=sc=>{const t=(sc.text||'').toLowerCase();for(const pair of CYBER_RULES)if(pair[1].test(t))return pair[0];return chooseCyberEnvironment(sc,sc.i,envUse)};
  for(let i=0;i<scenes.length;i++){
-  const sc=scenes[i],g=gp.find(v=>Number(v.scene)===i+1)||{},o=op.find(v=>Number(v.scene)===i+1)||{};
-  const desc=String(g.visual||g.action||localPlan(sc));
-  sc.directorText=desc;sc.camera=String(g.camera||['wide','macro','low','overhead','tracking','profile','aerial','dutch'][(i+videoSeed)%8]);
-  sc.mood=String(g.mood||'uneasy');sc.directorAction=String(g.action||'');
-  sc.environment=String(o.environment||'');sc.motif=String(o.motif||'');sc.movement=String(o.movement||'');sc.accent=String(o.accent||'green');
-  sc.custom=parse(desc+' '+sc.text+' '+sc.motif);
-  sc.seed=(videoSeed+i*7919+(i+1)*Math.floor(rnd(videoSeed+i)*99991))>>>0;
-  const sig=desc.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  if(usedDesc.has(sig)){sc.directorText+='; radically different framing and action';sc.seed=(sc.seed+7919*i+17)>>>0}
-  usedDesc.add(sig);
-  const env=CYBER_ENV.includes(sc.environment)?sc.environment:chooseCyberEnvironment(sc,i,usedEnv);
-  sc.cyberType=usedEnv.has(env)?chooseCyberEnvironment(sc,i+7,usedEnv):env;usedEnv.add(sc.cyberType);
+  const sc=scenes[i],g=ga.get(i+1)||{},o=oa.get(i+1)||{},meaning=String(g.meaning||o.meaning||'').trim(),visual=String(g.visual||o.visual||'').trim(),motif=String(o.motif||g.motif||'').trim();
+  let env=String(o.environment||g.environment||'');if(!CYBER_ENV.includes(env))env=localMeaning(sc);if(envUse.has(env))env=chooseCyberEnvironment({text:sc.text,directorText:meaning+' '+visual+' '+motif,seed:sc.seed},i+9,envUse);envUse.add(env);
+  let camera=String(g.camera||o.camera||['wide','macro','low','overhead','tracking','profile','aerial','dutch'][(i+videoSeed)%8]);if(cameraUse.has(camera)&&i%3===0)camera=['tracking','profile','low','overhead','aerial'][(i+videoSeed+2)%5];cameraUse.add(camera);
+  let finalMotif=motif||String(g.action||o.action||'');const motifKey=finalMotif.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();if(motifKey&&motifUse.has(motifKey))finalMotif+=' — alternate scale and point of view';if(motifKey)motifUse.add(motifKey);
+  sc.directorMeaning=meaning||'The line develops the central argument: '+sc.text;sc.directorText=visual||String(g.action||o.action||'A cinematic visual metaphor for '+sc.text);sc.directorAction=String(g.action||o.action||'');
+  sc.camera=camera;sc.mood=String(g.mood||o.mood||'uneasy');sc.environment=env;sc.cyberType=env;sc.motif=finalMotif;sc.movement=String(o.movement||g.movement||'slow deliberate push-in');sc.accent=String(o.accent||g.accent||'green');sc.transition=String(g.transition||o.transition||'match-cut');sc.hold=String(g.hold||o.hold||'normal');
+  sc.seed=(videoSeed+i*7919+(i+1)*Math.floor(rnd(videoSeed+i)*99991))>>>0;sc.custom=parse(sc.directorMeaning+' '+sc.directorText+' '+sc.motif+' '+sc.text);sc.directedBy=providers.join('+')||'resident-local';
  }
+ const film=(gp&&gp.film)||(op&&op.film)||{thesis:script.slice(0,180),visual_grammar:'dark cybernetic psychological cinema'};
+ brain.director.totalFilms=(brain.director.totalFilms||0)+1;brain.director.lastFilm={thesis:film.thesis||'',visualGrammar:film.visual_grammar||'',providers:providers,scenes:scenes.length,at:new Date().toISOString()};
+ brain.director.films=brain.director.films.concat([{thesis:film.thesis||'',visuals:scenes.map(c=>c.motif||c.directorText).slice(0,24),environments:scenes.map(c=>c.cyberType)}]).slice(-20);
+ brain.director.motifs=brain.director.motifs.concat(scenes.map(c=>c.motif).filter(Boolean)).slice(-120);
+ for(const sc of scenes){const k=sc.cyberType;brain.director.environmentScores[k]=(brain.director.environmentScores[k]||0)+1;const ck=sc.camera;brain.director.cameraScores[ck]=(brain.director.cameraScores[ck]||0)+1}
  for(let i=0;i<scenes.length;i+=12)await Promise.all(scenes.slice(i,i+12).map(buildCyberSvg));
- say((providers.length?providers.join(' + ')+' ':'')+'AI Director: '+scenes.length+' scenes designed. Construct is rendering its cybernetic visual library locally.');
+ await saveBrain();say((providers.length?providers.join(' + ')+' ':'Resident AI ')+ 'Director: understood the film, planned '+scenes.length+' shots and updated its creative memory.');
 }
 const cutsBefore=cutTimes;
-cutTimes=()=>{const R=shotRanges();return [...new Set([...cutsBefore().filter(t=>!R.some(r=>t>r.s-2&&t<r.e)),...R.flatMap(r=>[r.s,r.e])])].filter(t=>t<dur-.5).sort((a,b)=>a-b)};
+cutTimes=()=>{
+ const aligned=alignScriptToAudio($('tx').value),starts=aligned.map(s=>s[0]&&s[0].s).filter(Number.isFinite).sort((a,b)=>a-b),cuts=[0];let at=0,guard=0;
+ while(at<dur-1.2&&guard++<2000){const min=at+4.5,max=Math.min(at+7,dur-0.8);if(max<=min)break;
+  const candidates=starts.filter(t=>t>=min&&t<=max&&!cuts.some(c=>Math.abs(c-t)<.12));let next;
+  if(candidates.length)next=candidates.reduce((best,t)=>Math.abs(t-(at+5.7))<Math.abs(best-(at+5.7))?t:best,candidates[0]);else next=Math.min(at+5.7,max);
+  if(next<=at+.1)break;cuts.push(next);at=next}
+ return cuts.filter((v,i)=>i===0||v-cuts[i-1]>=3.8)
+};
 const worldPlain=world;
 world=(sc,lt)=>{const r=!sc.safe&&shotAt(sc.s),L=r?r.layers.map(flat).filter(Boolean):[];sc.directed=!!L.length;
  if(!sc.directed)worldPlain(sc,lt);else{L.forEach((img,i)=>{x.save();x.translate(W/2,H/2);const k=1.08+lt*(.005+.012*i);x.scale(k,k);x.drawImage(img,-W/2+(sc.i%2?1:-1)*(lt-2.5)*7*i,-H/2,W,H);x.restore()});
