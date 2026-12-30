@@ -1080,7 +1080,7 @@ async function autoDirect(){
   if(q){
    score=Number(q.score)||0;totalScore+=score;scored++;
    const generic=/generic|repetitive|unclear|literal|weak|disconnected/i.test(String(q.reason||''));
-   if(score>=7||generic){
+   if((score>0&&score<=7)||generic){
     if(q.visual)sc.directorText=String(q.visual);
     if(q.action)sc.directorAction=String(q.action);
     if(q.motif)sc.motif=String(q.motif);
