@@ -18,7 +18,7 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 <label>Video title (also used on your YouTube thumbnail) <input id="title" value="WAKE UP" maxlength="40"></label>
 <label>Your own pictures (optional) <input type="file" id="pics" accept="image/*" multiple></label>
 <label><input type="checkbox" id="web"> Find openly licensed pictures online</label>
-<label><input type="checkbox" id="ai"> AI director (free, runs on this laptop; untick if slow)</label>
+<label><input type="checkbox" id="ai" checked> Local AI director (runs on this device; no API key)</label>
 <label>Speech accuracy <select id="model"><option value="base">Faster</option><option value="small">Better</option></select></label>
 <button id="go" type="button">Transcribe (optional preview)</button>
 <label>Transcript / exact script (paste your final script here; only complete sentences that match the recording will appear)<textarea id="tx" rows="12" placeholder="Paste your script here. Generate Video will transcribe the audio automatically if needed. Sentences that do not align confidently with the audio are hidden."></textarea></label>
@@ -109,8 +109,9 @@ async function transcribe(){
   if(!asrPromise){
     asrPromise=(async()=>{
       const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
-      const gpu=!!(await navigator.gpu?.requestAdapter());
-      const make=g=>pipeline('automatic-speech-recognition',`onnx-community/whisper-${$('model').value}_timestamped`,{device:g?'webgpu':'wasm',dtype:g?{encoder_model:'fp32',decoder_model_merged:'q4'}:'q8'});
+      const adapter=await navigator.gpu?.requestAdapter().catch(()=>null),gpu=!!adapter;
+      const progress=p=>{if(p?.status==='progress'&&Number.isFinite(p.progress))say(`Downloading speech model… ${Math.round(p.progress)}%`);else if(p?.file)say(`Loading speech model: ${p.file}`)};
+      const make=g=>pipeline('automatic-speech-recognition',`onnx-community/whisper-${$('model').value}_timestamped`,{device:g?'webgpu':'wasm',dtype:g?{encoder_model:'fp16',decoder_model_merged:'q4'}:'q8',progress_callback:progress});
       return make(gpu).catch(()=>make(false));
     })().catch(e=>{asrPromise=null;throw e});
   }
@@ -118,14 +119,9 @@ async function transcribe(){
   const a=resampleAudio(pcm,SR,16000);
   words=[];
   for(let s=0;s<a.length;){
-    let e=Math.min(a.length,s+16000*120);
-    if(e<a.length){ // cut at the quietest point in the last 10s
-      let best=1e9,cut=e;
-      for(let i=e-160000;i<e;i+=1600){let v=0;for(let j=i;j<i+1600;j++)v+=a[j]*a[j];if(v<best){best=v;cut=i+800}}
-      e=cut;
-    }
-    say(`Transcribing… ${Math.round(s/a.length*100)}%`);
-    const r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:5,language:'english',task:'transcribe'});
+    const e=Math.min(a.length,s+16000*30);
+    say(`Transcribing audio… ${Math.round(s/a.length*100)}% (${Math.floor(s/16000)}s / ${Math.ceil(a.length/16000)}s)`);
+    const r=await asr(a.slice(s,e),{return_timestamps:'word',chunk_length_s:30,stride_length_s:3,language:'english',task:'transcribe'});
     for(const c of r.chunks){const st=c.timestamp[0];words.push({w:c.text.trim(),s:st+s/16000,e:(c.timestamp[1]??st+.3)+s/16000})}
     s=e;
   }
@@ -301,6 +297,19 @@ function ensureSceneArtwork(){
  const missing=scenes.filter(sc=>!sc.pic).length;
  if(missing)throw Error(`${missing} scene(s) have no visual asset. Export stopped rather than creating blank scenes.`);
 }
+function qualityAudit(){
+ const faults=[];
+ if(!Number.isFinite(dur)||dur<=0)faults.push('audio duration is invalid');
+ if(!scenes.length)faults.push('no scenes were created');
+ if(scenes.length&&Math.abs(scenes[0].s)>0.05)faults.push('the opening scene does not start at zero');
+ scenes.forEach((sc,i)=>{
+  if(!Number.isFinite(sc.s)||sc.s<0||sc.s>=dur)faults.push(`scene ${i+1} has an invalid start time`);
+  if(i&&sc.s<=scenes[i-1].s)faults.push(`scene ${i+1} is out of order`);
+  if(!sc.pic||!(sc.pic.width>0&&sc.pic.height>0))faults.push(`scene ${i+1} has no valid artwork`);
+  if(!Array.isArray(sc.lines))faults.push(`scene ${i+1} has invalid caption timing`);
+ });
+ return {ok:!faults.length,faults};
+}
 
 
 let videoSeed=0;
@@ -317,9 +326,10 @@ async function prepare(){
  for(const c of scenes){
   if(own[c.i])c.pic=await createImageBitmap(own[c.i]).then(tint).catch(()=>null);
   else if($('web').checked){say(`Finding artwork ${c.i+1}/${count}…`);c.pic=await findPic(visualQuery(c.text.split(' ')),used).catch(()=>null);if(c.pic?.assetInfo?.url)used.add(c.pic.assetInfo.url)}}
- say('Checking every scene before export…');let healed=0;
- for(const c of scenes){try{x.reset?.();paint(c.s+1);paint(c.s+Math.min(4.2,(dur-c.s)*.9))}catch(err){console.warn(err);c.safe=true;healed++}
-  if(c.i%8===7)await new Promise(r=>setTimeout(r))}
+ ensureSceneArtwork();const audit=qualityAudit();if(!audit.ok)throw Error('Quality check failed: '+audit.faults.slice(0,4).join('; '));
+ say('Running visual and timing checks…');let healed=0;
+ for(const c of scenes){try{x.reset?.();paint(c.s+1);paint(c.s+Math.min(4.2,(dur-c.s)*.9))}catch(err){console.warn('Scene repaired with safe fallback',c.i,err);c.safe=true;healed++}
+  if(c.i%4===3)await new Promise(r=>setTimeout(r))}
  draw(dur*$('scrub').value/1000);
  say(`Ready. ${matched.length} of ${scriptSentences($('tx').value).length} sentences matched your audio; the rest show scenes only. ${count} scenes checked, ${healed} replaced with a simple backup.`);
  updateGenerateButton();
@@ -661,9 +671,8 @@ async function render(){
  if(renderBusy)throw Error('A render is already running.');
  if(!$('au').files[0])throw Error('Upload your narration audio first.');
  if(!$('tx').value.trim())throw Error('Paste your script first (or use Transcribe to create a transcript).');
- if(!window.showDirectoryPicker)throw Error('This browser cannot access a save location. Use a current version of Chrome.');
- // IMPORTANT: invoke the folder picker during the click gesture, before any await.
- // Browsers reject it if transcription has already yielded to asynchronous work.
+ if(!window.showDirectoryPicker)throw Error('This browser cannot access a save location. Update Chrome or use the phone storage fallback.');
+ // Invoke the native picker synchronously from the Generate button tap.
  const dirRequest=window.showDirectoryPicker({mode:'readwrite',startIn:'videos'});
  renderBusy=true;cancel=false;
  let dir;try{dir=await dirRequest}catch(e){renderBusy=false;throw e}
@@ -671,6 +680,7 @@ async function render(){
    if(!pcm||!words.length){say('Generating video: transcribing your narration automatically…');await transcribe();}
    if(!scenes.length)await prepare();
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
+   ensureSceneArtwork();const audit=qualityAudit();if(!audit.ok)throw Error('Export blocked by quality control: '+audit.faults.slice(0,5).join('; '));
  }catch(e){renderBusy=false;throw e}
  const id=new Date().toISOString().slice(0,19).replace(/\D/g,'');
  const open=async n=>(await dir.getFileHandle(`${id}-${n}`,{create:true})).createWritable();
@@ -814,20 +824,15 @@ function fallbackMetadata(){
  return {titles,hooks,description};
 }
 async function createMetadata(){
- const fallback=fallbackMetadata(),script=$('tx').value.trim();
- if(!$('gkey')?.value.trim()&&!$('orkey')?.value.trim())return fallback;
- try{
-  const raw=await ask(`You are an expert YouTube packaging strategist for a psychology/philosophy channel. Read the complete script and create high-CTR but truthful packaging. No generic clickbait, no invented claims, no keyword stuffing.
-Return ONLY valid JSON with keys: titles (5 distinct titles, each 45-68 characters, specific and curiosity-driven), hooks (3 thumbnail headlines, 2-4 words each, not repeating the titles), description (120-180 words, compelling first two lines, accurately describes the actual argument, naturally uses relevant search phrases, ends with one clear subscribe/comment CTA), hashtags (3-5 relevant tags without #).
-Titles must create an open loop or sharp contradiction. Avoid "nobody talks about", "you won't believe", "the truth about", and repetitive formula templates. Thumbnail hooks must be visually expressible in one strong image.
-Existing video title for context: ${$('title').value}
-SCRIPT:
-${script.slice(0,18000)}`,true);
-  const json=raw.match(/\{[\s\S]*\}/)?.[0];if(!json)throw Error('No metadata JSON');
-  const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\s+/).length<=4).slice(0,3);
-  if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Incomplete metadata');
-  return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
- }catch(e){console.warn('AI metadata fallback:',e);return fallback}
+  const fallback=fallbackMetadata(),script=$('tx').value.trim();
+  try{
+   if(!direct.e)await direct();
+   const r=await direct.e.chat.completions.create({max_tokens:1100,temperature:.35,messages:[{role:'user',content:`Act as a rigorous YouTube packaging editor for a philosophy and psychology channel. Use only claims supported by this script. Return valid JSON only, no markdown, with keys: titles (5 specific curiosity-driven titles, 45-68 characters), hooks (3 thumbnail phrases, 2-4 words, distinct from titles), description (120-180 words, accurate, compelling, ends with one subscribe/comment CTA), hashtags (3-5 plain tags). Avoid generic clickbait, repeated templates and invented claims. Current title: ${$('title').value}. Script: ${script.slice(0,9000)}`}]});
+   const raw=r.choices?.[0]?.message?.content||'',json=raw.match(/\\{[\\s\\S]*\\}/)?.[0];if(!json)throw Error('Local model returned no valid JSON');
+   const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\\s+/).length>=2&&v.trim().split(/\\s+/).length<=4).slice(0,3);
+   if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Local metadata failed quality checks');
+   return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
+  }catch(e){console.warn('Local AI metadata fallback:',e);return fallback}
 }
 const baseThumb=thumb;
 thumb=async(dir,open,id)=>{
@@ -1002,17 +1007,7 @@ loadThings=()=>{loadPlain();for(const h of brain.shots||[])for(const s of h.laye
 const CTAS=['SUBSCRIBE TO ESCAPE','COMMENT: ARE YOU AWAKE?','LIKE IF THIS HIT YOU','SHARE THIS WITH A SLEEPER'];
 const paintPlain=paint;
 paint=t=>{paintPlain(t);for(let at=20+rnd(videoSeed)*15,n=0;at<dur-6;at+=50+rnd(videoSeed+ ++n)*30)if(t>=at&&t<at+3){const X=W-640*clamp((t-at)*5)*clamp((at+3-t)*5);box(X,140,610,100,'#d70f2c');txt(CTAS[(n+videoSeed)%4],X+305,205,40,'#fff',570)}};
-if(document.createElement){
- const p=document.createElement('div');p.innerHTML=`<h3>Gemini artist (free)</h3><p>Get a key at aistudio.google.com. Choose your training folder first so drawings are saved.</p>
- <label>Gemini key (stays in this browser)<input type="password" id="gkey"></label><button id="direct">1. Draw my scenes</button> <button id="one">Redraw the scene in the preview</button> <button id="redraw">Redraw everything</button>`;
- $('make').before(p);try{$('gkey').value=localStorage.gem||''}catch{}
- const go=async prep=>{const b=['direct','one','redraw','make'];for(const id of b)$(id).disabled=true;
-  try{try{localStorage.gem=$('gkey').value.trim()}catch{}
-   if(!pcm||!words.length)await transcribe();prep?.();try{if($('gkey').value.trim()||$('orkey').value.trim())await autoDirect();else say('No keys, so the built-in library is directing.')}catch(e){console.warn(e);say(e.message+' The library fills the rest.')}const msg=$('status').textContent;await prepare();planPieces();say(msg+' Check the preview, then make the video.')}
-  catch(e){console.error(e);if(words.length)await prepare();say('Problem: '+e.message)}for(const id of b)$(id).disabled=false};
- $('direct').onclick=()=>go();$('redraw').onclick=()=>go(()=>{brain.shots=[]});
- $('one').onclick=()=>go(()=>{const r=shotAt(dur*$('scrub').value/1000);if(r)brain.shots=brain.shots.filter(h=>h.a!==r.a||h.b!==r.b)});
-}
+/* Local AI directing runs automatically during scene preparation; remote API-key controls removed. */
 const cl=v=>Math.max(0,Math.min(1,v));
 // ===== CYBERNET LIBRARY =====
 const GW=120,GH=68,mask=new OffscreenCanvas(GW,GH),mg=mask.getContext('2d',{willReadFrequently:true}),CH=".:-=+*x#%01@";
@@ -1075,18 +1070,8 @@ paint=t=>{const sc=scenes.findLast(c=>c.s<=t)||scenes[0],p=setPieces().find(p=>t
  const l=sc.lines.concat(scenes[sc.i-1]?.lines||[]).find(q=>t>=q[0].s-.08&&t<=q.at(-1).e+.12);if(p)caption(l,t,960,960);
  if(t<2.6){box(0,0,W,H,`rgba(0,0,0,${t<2.2?1:(2.6-t)*2.5})`);if(t<2.2){glyphs('open',t,g=>eyeShape(g,cl((t-.5)*2),t>1.5?0:-110,'#ff2440'));pixelWord(($('title').value||'WAKE UP').toUpperCase(),960,930,1200,'#fff',t);caption(l,t,960,130)}}
  const mid=dur*.42;if(dur>60&&t>mid&&t<mid+1.4){box(0,330,W,420,'#000e');pixelWord('SYSTEM OVERRIDE',960,540,1800,GR,t)}};
-// three free directors: Gemini, then OpenRouter, then the built-in library
-let orModels=null;
-async function askOR(prompt){const key=$('orkey').value.trim();if(!key)throw Error('No OpenRouter key.');
- orModels||=(await(await fetch('https://openrouter.ai/api/v1/models')).json()).data.filter(m=>m.id.endsWith(':free')).sort((a,b)=>(b.context_length||0)-(a.context_length||0)).map(m=>m.id);
- for(const model of orModels.slice(0,6)){const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({model,messages:[{role:'user',content:prompt}]})});const j=await r.json().catch(()=>({})),text=j.choices?.[0]?.message?.content;if(r.ok&&text)return text}
- throw Error('No free OpenRouter model answered.')}
-const askGemini=ask;
-ask=async(p,best)=>{if($('gkey').value.trim())try{return await askGemini(p,best)}catch(e){if(!$('orkey').value.trim())throw e;say('Gemini unavailable, switching to OpenRouter…')}return askOR(p)};
-if(typeof document!=='undefined'&&document.createElement){
- const k=document.createElement('label');k.innerHTML='OpenRouter key (backup artist, optional)<input type="password" id="orkey">';$('gkey').parentNode.after(k);
- try{$('orkey').value=localStorage.orkey||''}catch{}$('orkey').onchange=()=>{try{localStorage.orkey=$('orkey').value.trim()}catch{}};
- // phone: save inside the browser, then offer the files to download
+// No remote text-generation APIs or user keys are required.
+// phone: save inside the browser, then offer the files to download
  if(!window.showDirectoryPicker)window.showDirectoryPicker=async o=>(await navigator.storage.getDirectory()).getDirectoryHandle(o?.startIn?'videos':'brain',{create:true});
  const list=document.createElement('div');$('status').after(list);const renderPlain=render;let downloadUrls=[];
  async function refreshPhoneFiles(){
@@ -1094,8 +1079,11 @@ if(typeof document!=='undefined'&&document.createElement){
   const d=await(await navigator.storage.getDirectory()).getDirectoryHandle('videos',{create:true});
   for await(const h of d.values()){if(h.kind!=='file')continue;const f=await h.getFile(),a=document.createElement('a'),u=URL.createObjectURL(f);downloadUrls.push(u);a.href=u;a.download=f.name;a.textContent='Tap to save '+f.name;a.style.cssText='display:block;padding:16px;color:#fff';list.append(a)}
  }
- render=async()=>{renderWakeLock=await navigator.wakeLock?.request('screen').catch(()=>null);
-  try{await renderPlain();for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();await refreshPhoneFiles()}
+ render=async()=>{
+  // Call renderPlain first: its folder picker must run before any await.
+  const renderJob=renderPlain();
+  renderWakeLock=await navigator.wakeLock?.request('screen').catch(()=>null);
+  try{await renderJob;for(const p of setPieces())brain.used[p.k]=(brain.used[p.k]||0)+1;await saveBrain();await refreshPhoneFiles()}
   finally{renderWakeLock?.release();renderWakeLock=null;if(unlockedExportAudio&&unlockedExportAudio.state!=='closed'){await unlockedExportAudio.close().catch(()=>{});unlockedExportAudio=null}renderBusy=false;updateGenerateButton()}
  };
  window.addEventListener('pagehide',()=>{for(const u of downloadUrls)URL.revokeObjectURL(u)});
