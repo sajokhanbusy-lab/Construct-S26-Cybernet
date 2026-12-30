@@ -1063,13 +1063,48 @@ async function autoDirect(){
   sc.camera=camera;sc.mood=String(g.mood||o.mood||'uneasy');sc.environment=env;sc.cyberType=env;sc.motif=finalMotif;sc.movement=String(o.movement||g.movement||'slow deliberate push-in');sc.accent=String(o.accent||g.accent||'green');sc.transition=String(g.transition||o.transition||'match-cut');sc.hold=String(g.hold||o.hold||'normal');
   sc.seed=(videoSeed+i*7919+(i+1)*Math.floor(rnd(videoSeed+i)*99991))>>>0;sc.custom=parse(sc.directorMeaning+' '+sc.directorText+' '+sc.motif+' '+sc.text);sc.directedBy=providers.join('+')||'resident-local';
  }
+
+ // THIRD AI STAGE: an editorial critic audits the first cut and rewrites weak shots.
+ // It sees the complete script plus both directors' merged decisions, not isolated keywords.
+ const draft=scenes.map((c,i)=>({scene:i+1,line:c.text,meaning:c.directorMeaning,visual:c.directorText,action:c.directorAction,motif:c.motif,environment:c.cyberType,camera:c.camera,movement:c.movement,accent:c.accent}));
+ const criticPrompt='You are the ruthless final-cut editor and visual originality supervisor. Audit this proposed film against the COMPLETE script. Find shots that are generic, literal, visually repetitive, emotionally wrong, unclear in one second, or disconnected from the spoken line. Improve only weak shots; preserve strong ones. Each revised shot must show a concrete subject, a physical action, a clear composition and a specific metaphor. Do not merely replace adjectives. Do not repeat a visual mechanism, environment, camera framing or central prop in adjacent shots. Keep the dark cybernetic aesthetic but use it with restraint. Preserve scene numbers and spoken meaning. Return ONLY JSON: {"film_note":"one-sentence editorial diagnosis","scenes":[{"scene":1,"score":1-10,"reason":"brief diagnosis","visual":"improved filmable image","action":"visible event","motif":"distinctive metaphor","environment":"one supplied environment","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"specific movement","accent":"green|red|cyan|amber|violet","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Include every scene number exactly once. Keep JSON compact. COMPLETE SCRIPT:\n'+script+'\nALLOWED ENVIRONMENTS:\n'+CYBER_ENV.join(', ')+'\nMERGED FIRST CUT:\n'+JSON.stringify(draft);
+ let critique=null;
+ if(($('gkey')?.value.trim())||($('orkey')?.value.trim())){
+  say('AI Director: first cut complete. Running an independent editorial critique and shot repair…');
+  try{critique=parsePlan(await askGemini(criticPrompt,true));if(!critique&&$('orkey')?.value.trim())critique=parsePlan(await askOR(criticPrompt))}catch(e){console.warn('Editorial critic unavailable; retaining first cut:',e)}
+ }
+ const ca=new Map(((critique&&critique.scenes)||[]).map(v=>[Number(v.scene),v]));
+ let repaired=0,totalScore=0,scored=0;
+ for(let i=0;i<scenes.length;i++){
+  const sc=scenes[i],q=ca.get(i+1);let score=0;
+  if(q){
+   score=Number(q.score)||0;totalScore+=score;scored++;
+   const generic=/generic|repetitive|unclear|literal|weak|disconnected/i.test(String(q.reason||''));
+   if(score>=7||generic){
+    if(q.visual)sc.directorText=String(q.visual);
+    if(q.action)sc.directorAction=String(q.action);
+    if(q.motif)sc.motif=String(q.motif);
+    if(CYBER_ENV.includes(q.environment))sc.cyberType=sc.environment=String(q.environment);
+    if(q.camera)sc.camera=String(q.camera);
+    if(q.movement)sc.movement=String(q.movement);
+    if(q.accent)sc.accent=String(q.accent);
+    if(q.transition)sc.transition=String(q.transition);
+    sc.criticReason=String(q.reason||'Editorial refinement');repaired++;
+   }
+  }
+  // Deterministic originality audit catches repeats even if the remote critic misses them.
+  sc.originalityScore=Math.max(1,Math.min(10,10-(i&&scenes[i-1].visualMechanism===sc.visualMechanism?3:0)-(i&&scenes[i-1].cyberType===sc.cyberType?2:0)));
+ }
  const film=(gp&&gp.film)||(op&&op.film)||{thesis:script.slice(0,180),visual_grammar:'dark cybernetic psychological cinema'};
+ brain.director.lastCritique={note:critique?.film?.film_note||critique?.film_note||'Local originality audit applied',repaired,averageScore:scored?+(totalScore/scored).toFixed(1):null,at:new Date().toISOString()};
+
  brain.director.totalFilms=(brain.director.totalFilms||0)+1;brain.director.lastFilm={thesis:film.thesis||'',visualGrammar:film.visual_grammar||'',providers:providers,scenes:scenes.length,at:new Date().toISOString()};
+ brain.director.lastFilm.criticRepairs=repaired;brain.director.lastFilm.criticScore=brain.director.lastCritique.averageScore;
  brain.director.films=brain.director.films.concat([{thesis:film.thesis||'',visuals:scenes.map(c=>c.motif||c.directorText).slice(0,24),environments:scenes.map(c=>c.cyberType)}]).slice(-20);
  brain.director.motifs=brain.director.motifs.concat(scenes.map(c=>c.motif).filter(Boolean)).slice(-120);
  for(const sc of scenes){const k=sc.cyberType;brain.director.environmentScores[k]=(brain.director.environmentScores[k]||0)+1;const ck=sc.camera;brain.director.cameraScores[ck]=(brain.director.cameraScores[ck]||0)+1}
  for(let i=0;i<scenes.length;i+=12)await Promise.all(scenes.slice(i,i+12).map(buildCyberSvg));
- await saveBrain();say((providers.length?providers.join(' + ')+' ':'Resident AI ')+ 'Director: understood the film, planned '+scenes.length+' shots and updated its creative memory.');
+ await saveBrain();say((providers.length?providers.join(' + ')+' ':'Resident AI ')+ 'Director: planned '+scenes.length+' shots; editorial critic repaired '+repaired+'; creative memory updated.');
 }
 const cutsBefore=cutTimes;
 cutTimes=()=>{
