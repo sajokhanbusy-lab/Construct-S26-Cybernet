@@ -18,7 +18,7 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 <label>Video title (also used on your YouTube thumbnail) <input id="title" value="WAKE UP" maxlength="40"></label>
 <label>Your own pictures (optional) <input type="file" id="pics" accept="image/*" multiple></label>
 <label><input type="checkbox" id="web"> Find openly licensed pictures online</label>
-<label><input type="checkbox" id="ai" checked> Optional local AI fallback (experimental)</label>
+<label><input type="checkbox" id="ai"> Optional local AI fallback (experimental)</label>
 <label>Speech accuracy <select id="model"><option value="base">Faster</option><option value="small">Better</option></select></label>
 <button id="go" type="button">Transcribe (optional preview)</button>
 <label>Transcript / exact script (paste your final script here; only complete sentences that match the recording will appear)<textarea id="tx" rows="12" placeholder="Paste your script here. Generate Video will transcribe the audio automatically if needed. Sentences that do not align confidently with the audio are hidden."></textarea></label>
@@ -825,15 +825,20 @@ function fallbackMetadata(){
  return {titles,hooks,description};
 }
 async function createMetadata(){
-  const fallback=fallbackMetadata(),script=$('tx').value.trim();
-  try{
-   if(!direct.e)await direct();
-   const r=await direct.e.chat.completions.create({max_tokens:1100,temperature:.35,messages:[{role:'user',content:`Act as a rigorous YouTube packaging editor for a philosophy and psychology channel. Use only claims supported by this script. Return valid JSON only, no markdown, with keys: titles (5 specific curiosity-driven titles, 45-68 characters), hooks (3 thumbnail phrases, 2-4 words, distinct from titles), description (120-180 words, accurate, compelling, ends with one subscribe/comment CTA), hashtags (3-5 plain tags). Avoid generic clickbait, repeated templates and invented claims. Current title: ${$('title').value}. Script: ${script.slice(0,9000)}`}]});
-   const raw=r.choices?.[0]?.message?.content||'',json=raw.match(/\{[\s\S]*\}/)?.[0];if(!json)throw Error('Local model returned no valid JSON');
-   const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\s+/).length>=2&&v.trim().split(/\s+/).length<=4).slice(0,3);
-   if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Local metadata failed quality checks');
-   return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
-  }catch(e){console.warn('Local AI metadata fallback:',e);return fallback}
+ const fallback=fallbackMetadata(),script=$('tx').value.trim();
+ if(!$('gkey')?.value.trim()&&!$('orkey')?.value.trim())return fallback;
+ try{
+  const raw=await ask(`You are an expert YouTube packaging strategist for a psychology/philosophy channel. Read the complete script and create high-CTR but truthful packaging. No generic clickbait, no invented claims, no keyword stuffing.
+Return ONLY valid JSON with keys: titles (5 distinct titles, each 45-68 characters, specific and curiosity-driven), hooks (3 thumbnail headlines, 2-4 words each, not repeating the titles), description (120-180 words, compelling first two lines, accurately describes the actual argument, naturally uses relevant search phrases, ends with one clear subscribe/comment CTA), hashtags (3-5 relevant tags without #).
+Titles must create an open loop or sharp contradiction. Avoid "nobody talks about", "you won't believe", "the truth about", and repetitive formula templates. Thumbnail hooks must be visually expressible in one strong image.
+Existing video title for context: ${$('title').value}
+SCRIPT:
+${script.slice(0,18000)}`,true);
+  const json=raw.match(/\{[\s\S]*\}/)?.[0];if(!json)throw Error('No metadata JSON');
+  const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\s+/).length<=4).slice(0,3);
+  if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Incomplete metadata');
+  return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
+ }catch(e){console.warn('AI metadata fallback:',e);return fallback}
 }
 const baseThumb=thumb;
 thumb=async(dir,open,id)=>{
