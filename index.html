@@ -1061,8 +1061,8 @@ async function autoDirect(){
   usedDesc.add(sig);
   const env=CYBER_ENV.includes(sc.environment)?sc.environment:chooseCyberEnvironment(sc,i,usedEnv);
   sc.cyberType=usedEnv.has(env)?chooseCyberEnvironment(sc,i+7,usedEnv):env;usedEnv.add(sc.cyberType);
-  await buildCyberSvg(sc);
  }
+ for(let i=0;i<scenes.length;i+=12)await Promise.all(scenes.slice(i,i+12).map(buildCyberSvg));
  say((providers.length?providers.join(' + ')+' ':'')+'AI Director: '+scenes.length+' scenes designed. Construct is rendering its cybernetic visual library locally.');
 }
 const cutsBefore=cutTimes;
