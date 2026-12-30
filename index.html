@@ -1046,7 +1046,7 @@ async function autoDirect(){
  const context='\nENVIRONMENT LIBRARY: '+CYBER_ENV.join(', ')+'\nLEARNING MEMORY:\n'+JSON.stringify(memory)+'\nCOMPLETE SCRIPT:\n'+script+'\nAUDIO-ALIGNED SCENE WINDOWS:\n'+JSON.stringify(story);
  const gpmt=system+'\nYou are narrative director. Prioritise interpretation, story arc, composition, emotional progression and metaphors. '+schema+context;
  const opmt=system+'\nYou are production designer and second director. Independently interpret the script; challenge generic ideas and select distinctive cyber environments, props, motifs, movement, transitions and palette. '+schema+context;
- const parsePlan=v=>{if(!v)return null;let raw=String(v).trim(),obj;try{obj=JSON.parse(raw)}catch(e){const aa=raw.indexOf('{'),bb=raw.lastIndexOf('}');if(aa<0||bb<=aa)return null;try{obj=JSON.parse(raw.slice(aa,bb+1))}catch(err){return null}}const arr=Array.isArray(obj)?obj:obj.scenes;return Array.isArray(arr)?{film:obj.film||{},scenes:arr}:null};
+ const parsePlan=v=>{if(!v)return null;let raw=String(v).trim(),obj;const fence=String.fromCharCode(96).repeat(3);if(raw.startsWith(fence)){raw=raw.slice(3);if(raw.slice(0,4).toLowerCase()==='json')raw=raw.slice(4);const end=raw.lastIndexOf(fence);if(end>=0)raw=raw.slice(0,end).trim()}try{obj=JSON.parse(raw)}catch(e){const aa=raw.indexOf('{'),bb=raw.lastIndexOf('}');if(aa<0||bb<=aa)return null;try{obj=JSON.parse(raw.slice(aa,bb+1))}catch(err){return null}}const arr=Array.isArray(obj)?obj:obj.scenes;return Array.isArray(arr)?{film:obj.film||{},scenes:arr}:null};
  let gp=null,op=null,providers=[];say('AI Director: interpreting the complete argument; Gemini and OpenRouter are directing independently…');dead.clear();
  const jobs=[];
  if($('gkey')&&$('gkey').value.trim())jobs.push(askGemini(gpmt,true).then(v=>{gp=parsePlan(v);if(gp)providers.push('Gemini')}).catch(e=>console.warn('Gemini director pass:',e)));
@@ -1187,7 +1187,7 @@ async function ask(prompt,best){
 
 if(typeof document!=='undefined'&&document.createElement){
  const p=document.createElement('div');p.id='remoteDirector';p.innerHTML=`<h3>AI Director — Gemini + OpenRouter + Construct Cybernet</h3>
- <p>Gemini and OpenRouter independently direct the film in parallel. Construct combines their shot direction with its 32-environment cybernetic graphics library and renders locally. Without keys, the resident local director still works.</p>
+ <p>Gemini and OpenRouter independently interpret the complete script and direct the film in parallel. Construct combines their shot plans with its cybernetic graphics library, adapts shot timing between 4.5 and 7 seconds, and stores film history plus your performance feedback in its training folder. Without keys, the resident semantic director still works.</p>
  <label>Gemini API key <input type="password" id="gkey" autocomplete="off"></label>
  <label>OpenRouter API key (co-director) <input type="password" id="orkey" autocomplete="off"></label>
  <button id="direct" type="button">Direct this film</button>
@@ -1328,7 +1328,7 @@ function cyberDraw(sc,lt){
  const mood=(sc.mood||'').toLowerCase(),danger=/fear|threat|rage|panic|danger|uneasy|dread/.test(mood),glow=danger?red:accent;
  const bg=x.createLinearGradient(0,0,W,H);bg.addColorStop(0,danger?'#16030a':'#020d08');bg.addColorStop(.52,'#03140d');bg.addColorStop(1,'#08020a');box(0,0,W,H,bg);
  if(sc.svgAsset){x.save();x.globalAlpha=.28;x.drawImage(sc.svgAsset,0,0,W,H);x.restore()}
- x.save();x.translate(W/2,H/2);x.scale(zoom,zoom);x.translate(-W/2,-H/2);
+ x.save();x.translate(W/2,H/2);x.scale(zoom,zoom);const mv=(sc.movement||'').toLowerCase();if(mv.includes('track'))x.translate(Math.sin(lt*.65)*42,0);else if(mv.includes('crane')||mv.includes('rise'))x.translate(0,Math.sin(lt*.55)*34);else if(mv.includes('handheld'))x.translate(Math.sin(lt*8)*7,Math.cos(lt*9)*6);if(mv.includes('orbit'))x.rotate(Math.sin(lt*.32)*.035);x.translate(-W/2,-H/2);
  // Matrix rain, perspective grids and code marks are supporting language, not the entire scene.
  x.save();x.globalAlpha=.3;x.strokeStyle=glow;x.lineWidth=2;
  const horizon=H*.56,shift=(lt*110)%100;
