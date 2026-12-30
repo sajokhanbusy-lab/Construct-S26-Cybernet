@@ -828,8 +828,8 @@ async function createMetadata(){
   try{
    if(!direct.e)await direct();
    const r=await direct.e.chat.completions.create({max_tokens:1100,temperature:.35,messages:[{role:'user',content:`Act as a rigorous YouTube packaging editor for a philosophy and psychology channel. Use only claims supported by this script. Return valid JSON only, no markdown, with keys: titles (5 specific curiosity-driven titles, 45-68 characters), hooks (3 thumbnail phrases, 2-4 words, distinct from titles), description (120-180 words, accurate, compelling, ends with one subscribe/comment CTA), hashtags (3-5 plain tags). Avoid generic clickbait, repeated templates and invented claims. Current title: ${$('title').value}. Script: ${script.slice(0,9000)}`}]});
-   const raw=r.choices?.[0]?.message?.content||'',json=raw.match(/\\{[\\s\\S]*\\}/)?.[0];if(!json)throw Error('Local model returned no valid JSON');
-   const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\\s+/).length>=2&&v.trim().split(/\\s+/).length<=4).slice(0,3);
+   const raw=r.choices?.[0]?.message?.content||'',json=raw.match(/\{[\s\S]*\}/)?.[0];if(!json)throw Error('Local model returned no valid JSON');
+   const data=JSON.parse(json),titles=(data.titles||[]).filter(v=>typeof v==='string'&&v.trim().length>=24&&v.trim().length<=85).slice(0,5),hooks=(data.hooks||[]).filter(v=>typeof v==='string'&&v.trim().split(/\s+/).length>=2&&v.trim().split(/\s+/).length<=4).slice(0,3);
    if(titles.length<3||hooks.length<3||typeof data.description!=='string'||data.description.trim().length<100)throw Error('Local metadata failed quality checks');
    return {titles,hooks,description:data.description.trim(),hashtags:Array.isArray(data.hashtags)?data.hashtags.slice(0,5):[]};
   }catch(e){console.warn('Local AI metadata fallback:',e);return fallback}
@@ -1088,7 +1088,7 @@ if(typeof document!=='undefined'&&document.createElement){
   finally{renderWakeLock?.release();renderWakeLock=null;if(unlockedExportAudio&&unlockedExportAudio.state!=='closed'){await unlockedExportAudio.close().catch(()=>{});unlockedExportAudio=null}renderBusy=false;updateGenerateButton()}
  };
  window.addEventListener('pagehide',()=>{for(const u of downloadUrls)URL.revokeObjectURL(u)});
- $('home').click();if($('model')?.querySelector('[value=base]'))$('model').value='base';
+ // Folder access is requested only after the user taps Choose training folder.if($('model')?.querySelector('[value=base]'))$('model').value='base';
 }
 // ===== SHOW WHAT IS BEING SAID =====
 const COL=[['#0c3b25','#39ff7a','#f2fff6'],['#4a0a1a','#ff3355','#fff1f3'],['#08304a','#2fd8ff','#f0fbff'],['#3c2a06','#ffc933','#fffaf0']];
