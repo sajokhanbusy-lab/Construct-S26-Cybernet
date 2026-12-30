@@ -1041,8 +1041,8 @@ async function autoDirect(){
  brain.director=brain.director||{films:[],motifs:[],environmentScores:{},cameraScores:{},lessons:[],feedback:[],totalFilms:0};
  const script=$('tx').value.trim(),story=scenes.map((sc,i)=>({scene:i+1,start:+sc.s.toFixed(2),end:+((scenes[i+1]?scenes[i+1].s:dur)).toFixed(2),duration:+(((scenes[i+1]?scenes[i+1].s:dur)-sc.s)).toFixed(2),spoken_text:(sc.text||'').slice(0,360)}));
  const memory={recentFilms:brain.director.films.slice(-5),recentMotifs:brain.director.motifs.slice(-45),environmentScores:brain.director.environmentScores,cameraScores:brain.director.cameraScores,lessons:brain.director.lessons.slice(-12),preferredSceneLength:brain.sceneLen};
- const system='You are the lead film director and visual storyteller for a premium philosophy and psychology channel. Understand the complete script as one coherent argument: thesis, development, turning point and payoff. Do not illustrate keywords literally. Infer the psychological mechanism, emotional defence, social dynamic and intended viewer realisation. Translate abstract ideas into concrete, legible cinematic events. Maintain continuity while varying location, scale, lens, composition, subject, action, movement, light, colour and emotional temperature. Dark cybernetic visual language: Matrix code, neon megacities, brutalist server architecture, neural systems, corrupted interfaces, synthetic memories, data oceans, holographic laboratories, surveillance dystopias, digital rituals and cybernetic machinery. Use these as a rich language, not repetitive wallpaper. Avoid generic stock montage, random icons, repeated tunnels and identical silhouettes. Respect the script; do not invent facts.';
- const schema='Return only JSON: {"film":{"thesis":"one sentence","emotional_arc":["..."],"visual_grammar":"...","palette":"..."},"scenes":[{"scene":1,"meaning":"psychological meaning of this line","visual":"specific filmable image, 25-45 words","action":"visible event","environment":"one supplied environment","motif":"distinctive visual metaphor","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"camera or subject movement","mood":"one word","accent":"green|red|cyan|amber|violet","hold":"short|normal|long","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Use each scene number exactly once. Shots should last 4.5-7 seconds where possible; hold communicates emphasis, supplied audio timing is authoritative.';
+ const system='You are a world-class narrative film director, psychological analyst, production designer and continuity editor. Read the complete script as an argument, not a bag of keywords. Identify thesis, hidden premise, psychological mechanism, defence, conflict, reversal, emotional escalation and payoff. For every audio window design a distinct shot with a foreground subject, a physical prop, a spatial relationship and a visible action that communicates the line without text. Use visual metaphors that can be understood in one second, then add symbolic depth. Maintain a coherent film grammar and recurring motif that evolves rather than repeats. Vary shot scale, lens, camera height, depth, silhouette, environment, lighting, motion, colour and composition. Dark cybernetic cinema is the visual language, not a requirement to fill every frame with green code. Make the images specific, cinematic, emotionally legible and meaningfully different. Avoid generic stock montage, random icons, repeated tunnels, repeated faceless silhouettes and repeated centred portals. Respect the script; do not invent facts.';
+ const schema='Return only JSON: {"film":{"thesis":"one sentence","emotional_arc":["..."],"visual_grammar":"...","palette":"..."},"scenes":[{"scene":1,"meaning":"psychological meaning of this line","visual":"specific filmable composition with foreground subject, prop, background and light, 30-55 words","action":"one visible action that changes during the shot","environment":"one supplied environment","motif":"distinctive visual metaphor","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"camera or subject movement","mood":"one word","accent":"green|red|cyan|amber|violet","hold":"short|normal|long","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Use each scene number exactly once. Shots should last 4.5-7 seconds where possible; hold communicates emphasis, supplied audio timing is authoritative.';
  const context='\nENVIRONMENT LIBRARY: '+CYBER_ENV.join(', ')+'\nLEARNING MEMORY:\n'+JSON.stringify(memory)+'\nCOMPLETE SCRIPT:\n'+script+'\nAUDIO-ALIGNED SCENE WINDOWS:\n'+JSON.stringify(story);
  const gpmt=system+'\nYou are narrative director. Prioritise interpretation, story arc, composition, emotional progression and metaphors. '+schema+context;
  const opmt=system+'\nYou are production designer and second director. Independently interpret the script; challenge generic ideas and select distinctive cyber environments, props, motifs, movement, transitions and palette. '+schema+context;
@@ -1320,6 +1320,96 @@ function chooseCyberEnvironment(sc,i,used=new Set()){
  const pool=CYBER_ENV.filter(v=>!used.has(v));
  return pool[Math.abs((sc.seed||videoSeed)+i*13)%Math.max(1,pool.length)]||CYBER_ENV[i%CYBER_ENV.length];
 }
+
+// Scene-specific visual storytelling layer: turns the director's metaphor into
+// a readable foreground event, rather than another layer of generic code wallpaper.
+function drawDirectorMetaphor(sc,lt){
+ const raw=[sc.directorText,sc.directorAction,sc.directorMeaning,sc.motif,sc.text].filter(Boolean).join(' ').toLowerCase();
+ const seed=(sc.seed||0)>>>0,rr=n=>rnd(seed+n*29.7),cx=W*.5,cy=H*.49;
+ const red='#ff2448',green='#39ff7a',cyan='#25e8ff',white='#eafff0';
+ const c=sc.accent==='red'?red:sc.accent==='cyan'?cyan:sc.accent==='amber'?'#ffc45c':sc.accent==='violet'?'#bd6cff':green;
+ const has=re=>re.test(raw),line=(pts,col=c,w=12)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke()};
+ const ring=(X,Y,rx,ry,col=c,w=10)=>{x.beginPath();x.ellipse(X,Y,rx,ry,0,0,Math.PI*2);x.strokeStyle=col;x.lineWidth=w;x.stroke()};
+ const person=(X,Y,k,col=white)=>{x.fillStyle=col;x.beginPath();x.arc(X,Y-170*k,34*k,0,Math.PI*2);x.fill();x.fillRect(X-30*k,Y-130*k,60*k,125*k);line([[X-18*k,Y-8*k],[X-48*k,Y+85*k]],col,18*k);line([[X+18*k,Y-8*k],[X+48*k,Y+85*k]],col,18*k)};
+ let type='';
+ if(has(/mirror|reflection|identity|persona|mask|false self|authentic/))type='mirror';
+ else if(has(/chain|chained|bound|trap|prison|cage|confined|dependency/))type='cage';
+ else if(has(/eye|watched|surveillance|observe|being seen|judg(e|ment)|scrutin/))type='eye';
+ else if(has(/thread|tether|string|connection|attachment|hold on|grip/))type='thread';
+ else if(has(/door|threshold|exit|escape|leave|walk away|crossing/))type='door';
+ else if(has(/clock|time|deadline|waiting|past|future|moment/))type='clock';
+ else if(has(/stair|climb|rise|fall|status|ambition|progress/))type='stairs';
+ else if(has(/crowd|conform|belong|society|approval|peer pressure/))type='crowd';
+ else if(has(/maze|loop|cycle|repetition|habit|compulsion|routine/))type='maze';
+ else if(has(/heart|love|intimacy|vulnerability|grief|loss|betray/))type='heart';
+ else if(has(/phone|screen|message|call|map|notification|scroll/))type='screen';
+ else if(has(/bridge|distance|separation|between|misunderstand|communication/))type='bridge';
+ else if(has(/weight|burden|carry|responsibility|pressure/))type='weight';
+ else if(has(/shadow|unconscious|repress|projection|denial|hidden/))type='shadow';
+ else if(has(/choice|decision|fork|uncertain|doubt|paradox/))type='fork';
+ else if(has(/memory|remember|childhood|archive/))type='memory';
+ else if(has(/control|power|manipulat|puppet|dominance/))type='puppet';
+ else if(has(/wall|barrier|boundary|defen[cs]e|protect/))type='wall';
+ else type=['thread','shadow','fork','screen','door','memory','weight','maze'][Math.abs(seed)%8];
+ sc.visualMechanism=type;
+ x.save();x.globalAlpha=.9;
+ if(type==='mirror'){
+  x.fillStyle='#020906';x.fillRect(cx-235,cy-330,470,620);x.strokeStyle=c;x.lineWidth=13;x.strokeRect(cx-235,cy-330,470,620);
+  person(cx-90,cy+190,1.05,white);x.save();x.translate(cx+90,cy+190);x.scale(-1,1);person(0,0,1.05,red);x.restore();
+  for(let i=0;i<7;i++)line([[cx-220,cy-270+i*85],[cx+220,cy-250+i*85]],i%2?cyan:red,3);
+ }else if(type==='cage'){
+  person(cx,cy+260,1.15,white);for(let i=0;i<11;i++)line([[cx-360+i*72,cy-350],[cx-360+i*72,cy+360]],i%3?c:red,8);
+  ring(cx,cy-10,420,410,red,8);line([[cx-420,cy+360],[cx+420,cy-360]],red,6);
+ }else if(type==='eye'){
+  ring(cx,cy,430,190,c,12);x.fillStyle=white;x.beginPath();x.arc(cx,cy,135,0,Math.PI*2);x.fill();x.fillStyle=red;x.beginPath();x.arc(cx+Math.sin(lt*1.2)*50,cy,72,0,Math.PI*2);x.fill();x.fillStyle='#020303';x.beginPath();x.arc(cx+Math.sin(lt*1.2)*50,cy,30,0,Math.PI*2);x.fill();
+  for(let i=0;i<9;i++)line([[cx-500+i*125,cy-330],[cx-500+i*125,cy-220]],c,3);
+ }else if(type==='thread'){
+  const pts=[];for(let i=0;i<80;i++){const u=i/79;pts.push([cx-560+u*1120,cy+Math.sin(u*9+lt*.8)*120+Math.sin(u*23)*35])}line(pts,c,9);
+  person(cx-360,cy+280,.75,white);person(cx+360,cy+280,.75,red);ring(cx,cy,90,90,cyan,8);
+ }else if(type==='door'){
+  x.fillStyle='#010302';x.fillRect(cx-190,cy-350,380,700);x.strokeStyle=c;x.lineWidth=16;x.strokeRect(cx-190,cy-350,380,700);
+  const beam=x.createLinearGradient(cx,cy,cx+480,cy);beam.addColorStop(0,'#39ff7a88');beam.addColorStop(1,'#39ff7a00');x.fillStyle=beam;x.beginPath();x.moveTo(cx,cy-330);x.lineTo(cx+520,cy+300);x.lineTo(cx+520,cy+360);x.lineTo(cx,cy+330);x.fill();person(cx-70,cy+260,.9,white);
+ }else if(type==='clock'){
+  ring(cx,cy,280,280,c,16);for(let i=0;i<12;i++){const a=i*Math.PI/6;line([[cx+Math.sin(a)*245,cy-Math.cos(a)*245],[cx+Math.sin(a)*270,cy-Math.cos(a)*270]],white,8)}
+  line([[cx,cy],[cx+Math.sin(lt*.2)*190,cy-Math.cos(lt*.2)*190]],red,15);line([[cx,cy],[cx+Math.cos(lt*.3)*115,cy+Math.sin(lt*.3)*115]],cyan,10);ring(cx,cy,18,18,white,8);
+ }else if(type==='stairs'){
+  for(let i=0;i<10;i++){const xx=cx-500+i*105,yy=cy+300-i*62;x.fillStyle=i>6?red:c;x.fillRect(xx,yy,120,22);x.fillRect(xx+90,yy-65,30,87)}
+  person(cx+320,cy-270,.8,white);
+ }else if(type==='crowd'){
+  for(let i=0;i<28;i++){const xx=cx-520+(i%7)*170,yy=cy-210+Math.floor(i/7)*150;person(xx,yy,.42+(i%3)*.07,i===13?red:white)}
+  person(cx,cy+340,1.05,cyan);
+ }else if(type==='maze'){
+  for(let i=0;i<7;i++){const inset=i*48;x.strokeStyle=i%2?c:red;x.lineWidth=9;x.strokeRect(cx-360+inset,cy-310+inset,720-inset*2,620-inset*2)}
+  person(cx+Math.sin(lt)*230,cy+220,.72,white);
+ }else if(type==='heart'){
+  x.beginPath();x.moveTo(cx,cy+270);x.bezierCurveTo(cx-500,cy-40,cx-220,cy-390,cx,cy-180);x.bezierCurveTo(cx+220,cy-390,cx+500,cy-40,cx,cy+270);x.strokeStyle=red;x.lineWidth=20;x.stroke();
+  line([[cx-430,cy+30],[cx-100,cy-20],[cx+30,cy+90],[cx+430,cy-180]],c,9);
+ }else if(type==='screen'){
+  x.fillStyle='#010604';x.fillRect(cx-360,cy-270,720,540);x.strokeStyle=c;x.lineWidth=14;x.strokeRect(cx-360,cy-270,720,540);
+  for(let i=0;i<8;i++){x.fillStyle=i%2?green:red;x.fillRect(cx-300,cy-210+i*55,220+rr(i)*250,9)}
+  x.fillStyle=white;x.font='bold 34px monospace';x.fillText('INCOMING SIGNAL',cx-270,cy+260);
+ }else if(type==='bridge'){
+  line([[cx-520,cy+220],[cx-180,cy-120],[cx+180,cy-120],[cx+520,cy+220]],c,22);person(cx-360,cy+170,.65,white);person(cx+360,cy+170,.65,red);line([[cx-180,cy-120],[cx+180,cy-120]],cyan,8);
+ }else if(type==='weight'){
+  person(cx,cy+330,.9,white);line([[cx,cy-250],[cx,cy+40]],red,18);x.fillStyle=red;x.fillRect(cx-170,cy-330,340,110);x.fillStyle='#030303';x.font='bold 48px monospace';x.textAlign='center';x.fillText('BURDEN',cx,cy-260);x.textAlign='left';
+ }else if(type==='shadow'){
+  person(cx-180,cy+280,1,white);x.fillStyle='#020203';x.beginPath();x.ellipse(cx+220,cy+70,210,360,-.2,0,Math.PI*2);x.fill();ring(cx+220,cy+70,210,360,red,8);
+ }else if(type==='fork'){
+  person(cx,cy+300,.8,white);line([[cx,cy+120],[cx,cy-80],[cx-300,cy-360]],c,20);line([[cx,cy-80],[cx+300,cy-360]],red,20);ring(cx,cy-80,55,55,white,8);
+ }else if(type==='memory'){
+  for(let i=0;i<5;i++){x.fillStyle=i%2?'#03190d':'#17040a';x.fillRect(cx-470+i*190,cy-260+(i%2)*65,150,430);x.strokeStyle=i%2?c:red;x.lineWidth=6;x.strokeRect(cx-470+i*190,cy-260+(i%2)*65,150,430)}
+  person(cx,cy+290,.7,white);
+ }else if(type==='puppet'){
+  person(cx,cy+300,.85,red);for(const [xx,yy] of [[-80,-80],[80,-80],[0,10]])line([[cx+xx,cy-420],[cx+xx,cy+yy]],white,5);ring(cx,cy-420,80,35,c,8);
+ }else if(type==='wall'){
+  for(let i=0;i<8;i++){x.fillStyle=i%2?'#07180e':'#17040a';x.fillRect(cx-420+(i%2)*45,cy-330+i*85,800,75);x.strokeStyle=c;x.lineWidth=3;x.strokeRect(cx-420+(i%2)*45,cy-330+i*85,800,75)}
+  person(cx-470,cy+300,.7,white);
+ }else{
+  person(cx-170,cy+260,1,white);person(cx+170,cy+260,1,red);ring(cx,cy-20,280,350,c,8);
+ }
+ x.restore();
+}
+
 function cyberDraw(sc,lt){
  const env=CYBER_ENV.includes(sc.cyberType)?sc.cyberType:chooseCyberEnvironment(sc,sc.i,new Set());
  const seed=(sc.seed||0)>>>0,rr=n=>rnd(seed+n*17.31),accent=sc.accent==='red'?'#ff2448':sc.accent==='cyan'?'#25e8ff':sc.accent==='amber'?'#ffc45c':sc.accent==='violet'?'#bd6cff':'#39ff7a';
@@ -1384,6 +1474,7 @@ function cyberDraw(sc,lt){
   for(let i=0;i<30;i++){const a=i*.6+lt*.1,r=100+i*20;wire([W/2+Math.cos(a)*r,H/2+Math.sin(a)*r],[W/2+Math.cos(a+.8)*(r+120),H/2+Math.sin(a+.8)*(r+120)],red,3)}
  }
  x.restore();
+ drawDirectorMetaphor(sc,lt);
  const title=(sc.motif||sc.directorAction||sc.directorText||'').toUpperCase().slice(0,64);
  if(title){x.save();x.globalAlpha=.78;x.font='bold 24px monospace';x.fillStyle=white;x.fillText('> '+title,70,H-58,W-140);x.restore()}
  if(cam==='overhead'){x.strokeStyle=cyan;x.lineWidth=5;x.strokeRect(70,70,W-140,H-140);for(let i=0;i<5;i++)x.strokeRect(110+i*35,110+i*35,W-220-i*70,H-220-i*70)}
