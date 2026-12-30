@@ -713,6 +713,8 @@ async function render(){
    if(!pcm||!words.length){say('Generating video: transcribing your narration automatically…');await transcribe();}
    if(!scenes.length)await prepare();
    if(!scenes.length)throw Error('No scenes could be prepared from this recording.');
+   videoSeed=(Math.random()*1e9)|0;
+   await autoDirect();
    ensureSceneArtwork();const audit=qualityAudit();if(!audit.ok)throw Error('Export blocked by quality control: '+audit.faults.slice(0,5).join('; '));
  }catch(e){renderBusy=false;throw e}
  const id=new Date().toISOString().slice(0,19).replace(/\D/g,'');
@@ -1032,33 +1034,35 @@ async function askGemini(prompt,best){
  throw Error('Gemini models unavailable: '+(last?.message||'no response')+'. Switching to OpenRouter.');
 }
 async function autoDirect(){
- // One directing pass for the entire timeline. The model writes a shot list;
- // Construct renders it locally instead of asking a provider to draw every SVG.
- const S=scriptSentences($('tx').value),T=sentenceTimes();
  if(!scenes.length)return;
  const localPlan=sc=>[sc.text||'human condition',...((sc.text||'').match(/[a-z]{5,}/gi)||[])].slice(0,5).join(' ');
- let plan=[],provider='local director';
- const key=$('gkey')?.value.trim()||$('orkey')?.value.trim();
- if(key){
-  try{
-   dead.clear();say('AI Director is planning the film…');
-   const brief=scenes.map((sc,i)=>({scene:i+1,start:Math.round(sc.s),duration:Math.round((scenes[i+1]?.s??dur)-sc.s),line:(sc.text||'').slice(0,240)}));
-   const answer=await ask('Act as an independent cinematic film director for a dark philosophical psychology YouTube film. Create a DISTINCT visual plan for every numbered scene. Read the whole script as one argument, then give each scene a concrete, filmable visual metaphor that advances the argument. Vary location, subject, scale, camera angle, action, colour accent and emotional temperature. Do not repeat a composition, metaphor, location or action. Avoid generic tunnels, floating symbols and abstract filler. Output ONLY valid JSON: an array of objects with keys "scene" (number), "visual" (8-18 words describing the scene), "camera" (one of wide, close, low, overhead, tracking, profile), and "mood" (one word). No markdown.\nSCENES:\n'+JSON.stringify(brief),false);
-   const raw=answer.slice(answer.indexOf('['),answer.lastIndexOf(']')+1);
-   const parsed=JSON.parse(raw);
-   if(Array.isArray(parsed)){plan=parsed;provider='AI Director'}
-  }catch(e){console.warn('Remote director unavailable; local director is taking over:',e);say('AI provider unavailable. Local Director is planning the film…')}
- }
- const used=new Set();
+ const brief=scenes.map((sc,i)=>({scene:i+1,start:Math.round(sc.s),duration:Math.max(1,Math.round((scenes[i+1]?.s??dur)-sc.s)),line:(sc.text||'').slice(0,260)}));
+ const base='You are directing a premium, dark philosophical psychology film. Read the complete script as one argument, not isolated captions. Every shot must advance the argument and show its psychological meaning through a concrete visual event. No generic stock montage, repeated tunnels, floating symbols or same central silhouette. Use varied locations, scale, lens, composition, subject, action, light, colour and emotional temperature. Visual language: Matrix rain, cyberpunk megacities, brutalist server architecture, digital rituals, neon circuitry, corrupted interfaces, data oceans, holographic psychology, synthetic memory, cybernetic machinery, dystopian surveillance. Keep images legible and cinematic, not cluttered. Output only valid JSON, no markdown.';
+ const gPrompt=base+'\nFor every scene return: scene (number), visual (18-30 words, precise filmable description), camera (wide, close, low, overhead, tracking, profile, macro, dutch, aerial), mood (one word), action (a visible action). Do not repeat visual metaphors or locations.\nSCENES:\n'+JSON.stringify(brief);
+ const oPrompt=base+'\nAct as the cyber-world production designer, independently. For every scene choose one environment from this library: megacity, server_cathedral, neural_web, data_ocean, glitch_mirror, surveillance_grid, digital_prison, hologram_lab, orbital_station, neon_market, memory_archive, circuit_forest, quantum_core, rain_alley, firewall_gate, synthetic_desert, code_temple, robot_factory, red_void, cyber_subway, signal_tower, virtual_court, biometric_chamber, corrupted_home. Also return scene (number), environment, motif (specific visual object), movement (one camera or object movement), accent (green, red, cyan, amber, violet). Make every scene different.\nSCENES:\n'+JSON.stringify(brief);
+ const parseArray=v=>{if(!v)return [];const a=v.indexOf('['),b=v.lastIndexOf(']');if(a<0||b<=a)return [];try{const p=JSON.parse(v.slice(a,b+1));return Array.isArray(p)?p:[]}catch{return []}};
+ let gp=[],op=[],providers=[];
+ say('AI Director: Gemini and OpenRouter are designing the film in parallel…');dead.clear();
+ const jobs=[];
+ if($('gkey')?.value.trim())jobs.push(askGemini(gPrompt,false).then(v=>{gp=parseArray(v);if(gp.length)providers.push('Gemini')}).catch(e=>console.warn('Gemini director pass:',e)));
+ if($('orkey')?.value.trim())jobs.push(askOR(oPrompt).then(v=>{op=parseArray(v);if(op.length)providers.push('OpenRouter')}).catch(e=>console.warn('OpenRouter director pass:',e)));
+ if(jobs.length)await Promise.all(jobs);
+ const usedDesc=new Set(),usedEnv=new Set();
  for(let i=0;i<scenes.length;i++){
-  const sc=scenes[i],p=plan.find(v=>Number(v.scene)===i+1),desc=String(p?.visual||localPlan(sc));
-  // Give each scene a unique composition seed and a semantic visual brief.
-  sc.directorText=desc;sc.camera=p?.camera||['wide','close','low','overhead','tracking','profile'][(i+videoSeed)%6];
-  sc.mood=p?.mood||'uneasy';sc.custom=parse(desc+' '+sc.text);
+  const sc=scenes[i],g=gp.find(v=>Number(v.scene)===i+1)||{},o=op.find(v=>Number(v.scene)===i+1)||{};
+  const desc=String(g.visual||g.action||localPlan(sc));
+  sc.directorText=desc;sc.camera=String(g.camera||['wide','macro','low','overhead','tracking','profile','aerial','dutch'][(i+videoSeed)%8]);
+  sc.mood=String(g.mood||'uneasy');sc.directorAction=String(g.action||'');
+  sc.environment=String(o.environment||'');sc.motif=String(o.motif||'');sc.movement=String(o.movement||'');sc.accent=String(o.accent||'green');
+  sc.custom=parse(desc+' '+sc.text+' '+sc.motif);
   sc.seed=(videoSeed+i*7919+(i+1)*Math.floor(rnd(videoSeed+i)*99991))>>>0;
-  let sig=desc.toLowerCase();if(used.has(sig)){sc.custom.hue=(sc.custom.hue??(i*47))+(i*31)%360;sc.seed+=i*101}used.add(sig);
+  const sig=desc.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  if(usedDesc.has(sig)){sc.directorText+='; radically different framing and action';sc.seed=(sc.seed+7919*i+17)>>>0}
+  usedDesc.add(sig);
+  const env=CYBER_ENV.includes(sc.environment)?sc.environment:chooseCyberEnvironment(sc,i,usedEnv);
+  sc.cyberType=usedEnv.has(env)?chooseCyberEnvironment(sc,i+7,usedEnv):env;usedEnv.add(sc.cyberType);
  }
- say(`${provider}: directed ${scenes.length} scenes in one planning pass. Construct is rendering locally.`);
+ say((providers.length?providers.join(' + ')+' ':'')+'AI Director: '+scenes.length+' scenes designed. Construct is rendering its cybernetic visual library locally.');
 }
 const cutsBefore=cutTimes;
 cutTimes=()=>{const R=shotRanges();return [...new Set([...cutsBefore().filter(t=>!R.some(r=>t>r.s-2&&t<r.e)),...R.flatMap(r=>[r.s,r.e])])].filter(t=>t<dur-.5).sort((a,b)=>a-b)};
