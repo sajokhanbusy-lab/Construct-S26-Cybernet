@@ -350,9 +350,10 @@ async function prepare(){
  if(!words.length)throw Error('No speech was found. Check the recording.');
  if(prepare.pcm!==pcm){prepare.pcm=pcm;videoSeed=Math.random()*1e5|0}
  const matched=captions(),cuts=cutTimes(),count=cuts.length;scenes=[];ctas=[];ctaPlan=[];
+ filmWoman=CYBER_WOMEN[Math.floor(rnd(videoSeed+31)*CYBER_WOMEN.length)];
  for(let i=0;i<count;i++){const s=cuts[i],e=cuts[i+1]??dur,text=words.filter(w=>w.s>=s&&w.s<e).map(w=>w.w).join(' ');
   const place=pick(PLACES,KEYS,scenes.map(c=>c.place),Object.values(KEYS).some(k=>k.test(text))?text:blockNo(s+.1)[1][blockNo(s+.1)[0]]||text,videoSeed+i),sign=pick(Object.keys(ICONS),SIGNS,scenes.map(c=>c.sign),text,videoSeed+i*3);
-  scenes.push({s,i,text,place,sign,seed:videoSeed+i*131,lines:matched.filter(l=>l[0].s<e&&l.at(-1).e>s-.2)})}
+  scenes.push({s,i,text,place,sign,seed:videoSeed+i*131,lines:matched.filter(l=>l[0].s<e&&l.at(-1).e>s-.2),womanRole:['architect','operator','tower','puppeteer','observer'][Math.floor(rnd(videoSeed+i*41+filmWoman.silhouette)*5)]})}
  applyBrain();if($('ai').checked)await direct().catch(err=>console.warn('Optional local AI director skipped',err));
   ctas=makeCtas(ctaPlan,dur,videoSeed);
  const own=[...$('pics').files],used=new Set();
@@ -1463,6 +1464,79 @@ function drawDirectorMetaphor(sc,lt){
  x.restore();
 }
 
+// One mysterious adult cyber-woman is selected per film. Her identity stays
+// consistent across every appearance; only her action and framing change.
+const CYBER_WOMEN=[
+ {name:'Vanta',hair:0,visor:'#ff315b',coat:'#111820',trim:'#ff315b',silhouette:0},
+ {name:'Nyx',hair:1,visor:'#a66bff',coat:'#15101f',trim:'#a66bff',silhouette:1},
+ {name:'Sable',hair:2,visor:'#27e9ff',coat:'#0b1a20',trim:'#27e9ff',silhouette:2},
+ {name:'Raven',hair:3,visor:'#ff3c9e',coat:'#1c1019',trim:'#ff3c9e',silhouette:3},
+ {name:'Zero',hair:4,visor:'#c4ff45',coat:'#121a0c',trim:'#c4ff45',silhouette:4},
+ {name:'Echo',hair:5,visor:'#ff7a35',coat:'#1b130e',trim:'#ff7a35',silhouette:5},
+ {name:'Kira',hair:2,visor:'#4e8dff',coat:'#101524',trim:'#4e8dff',silhouette:6},
+ {name:'Noir',hair:1,visor:'#ff2448',coat:'#171014',trim:'#ff2448',silhouette:7},
+ {name:'Hex',hair:4,visor:'#39ff7a',coat:'#0d1b14',trim:'#39ff7a',silhouette:8},
+ {name:'Iris',hair:3,visor:'#e5a5ff',coat:'#1a1020',trim:'#e5a5ff',silhouette:9},
+ {name:'Onyx',hair:0,visor:'#f5d36b',coat:'#1b180e',trim:'#f5d36b',silhouette:10},
+ {name:'Cipher',hair:5,visor:'#52ffe0',coat:'#0b1a19',trim:'#52ffe0',silhouette:11},
+ {name:'Morrow',hair:2,visor:'#ff5a36',coat:'#1a1110',trim:'#ff5a36',silhouette:12},
+ {name:'Ghost',hair:4,visor:'#d4e6ff',coat:'#10151e',trim:'#d4e6ff',silhouette:13}
+];
+let filmWoman=null;
+function drawCyberWoman(sc,lt){
+ if(!filmWoman)return;
+ const seed=(videoSeed+sc.i*97+filmWoman.silhouette*31)>>>0;
+ const chance=rnd(seed*.017+4.3);
+ // Sparse appearances: one identity throughout the film, never a crowd of women.
+ if(chance>.34 && sc.i!==((videoSeed%Math.max(1,scenes.length))|0))return;
+ const role=sc.womanRole||['architect','operator','tower','puppeteer','observer'][Math.floor(rnd(seed+8)*5)];
+ const tall=H>W,scale=tall?.78:1,baseX=role==='tower'?W*.72:role==='operator'?W*.72:role==='puppeteer'?W*.27:W*.73;
+ const baseY=role==='tower'?H*.72:H*.94,unit=(tall?Math.min(W/760,H/1250):Math.min(W/1200,H/760))*1.08;
+ const X=baseX,Y=baseY,k=unit,glow=filmWoman.visor,coat=filmWoman.coat;
+ const line=(a,b,col=glow,w=7)=>{x.strokeStyle=col;x.lineWidth=w*k;x.lineCap='round';x.beginPath();x.moveTo(X+a[0]*k,Y+a[1]*k);x.lineTo(X+b[0]*k,Y+b[1]*k);x.stroke()};
+ const path=(pts,fill,stroke=filmWoman.trim)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X+p[0]*k,Y+p[1]*k):x.moveTo(X+p[0]*k,Y+p[1]*k));x.closePath();x.fillStyle=fill;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=3*k;x.stroke()}};
+ const sway=Math.sin(lt*1.2+filmWoman.silhouette)*5;
+ x.save();x.globalAlpha=.96;x.shadowColor=glow;x.shadowBlur=18*k;
+ // Long, elegant coat and fitted silhouette; face remains completely hidden.
+ path([[-48,0],[-37,-112],[-31,-202],[-18,-225],[18,-225],[34,-196],[45,-112],[62,0],[28,-12],[8,-112],[-8,-112],[-27,0]],coat);
+ path([[-29,-198],[-19,-240],[0,-250],[22,-238],[31,-198],[20,-145],[0,-126],[-20,-145]],'#080b12',null);
+ // Neck, head and hair silhouette.
+ x.fillStyle='#080a10';x.beginPath();x.ellipse(X,Y-270*k,31*k,39*k,0,0,Math.PI*2);x.fill();
+ x.fillStyle='#05070c';x.beginPath();
+ if(filmWoman.hair%3===0){x.moveTo(X-34*k,Y-280*k);x.bezierCurveTo(X-58*k,Y-360*k,X+38*k,Y-365*k,X+39*k,Y-280*k);x.lineTo(X+47*k,Y-150*k);x.lineTo(X+22*k,Y-205*k);x.lineTo(X-28*k,Y-205*k);x.closePath()}
+ else if(filmWoman.hair%3===1){x.moveTo(X-34*k,Y-275*k);x.bezierCurveTo(X-48*k,Y-365*k,X+45*k,Y-370*k,X+36*k,Y-270*k);x.lineTo(X+65*k,Y-185*k);x.lineTo(X+28*k,Y-220*k);x.lineTo(X-40*k,Y-205*k);x.closePath()}
+ else{x.moveTo(X-35*k,Y-278*k);x.bezierCurveTo(X-25*k,Y-375*k,X+48*k,Y-340*k,X+36*k,Y-270*k);x.lineTo(X+27*k,Y-210*k);x.lineTo(X-35*k,Y-220*k);x.closePath()}
+ x.fill();
+ // Visor is the only facial feature.
+ x.shadowColor=glow;x.shadowBlur=26*k;x.fillStyle=glow;x.beginPath();x.roundRect(X-34*k,Y-286*k,68*k,18*k,8*k);x.fill();x.shadowBlur=0;
+ // Coat seams, belt and boots.
+ line([-25,-185],[24,-185],'#52606b',2);line([-22,-100],[18,-100],glow,3);
+ line([-23,-8],[-30,75],'#05070b',15);line([22,-8],[30,75],'#05070b',15);
+ line([-30,75],[-49,80],glow,5);line([30,75],[48,80],glow,5);
+ if(role==='operator'||role==='architect'){
+  // Hands manipulating floating, non-verbal holographic geometry.
+  line([-27,-175],[-88,-125],coat,12);line([26,-175],[88,-135],coat,12);
+  for(let n=0;n<5;n++){const px=X+(90+n*31)*k,py=Y+(-190+Math.sin(lt*1.8+n)*18)*k;x.strokeStyle=n%2?glow:'#39ff7a';x.lineWidth=2*k;x.strokeRect(px,py,22*k,58*k);x.beginPath();x.arc(px+11*k,py+29*k,4*k,0,Math.PI*2);x.fillStyle=glow;x.fill()}
+  for(let n=0;n<4;n++){line([78+n*24,-125],[145+n*28,-70+Math.sin(lt+n)*15],glow,2)}
+ }else if(role==='puppeteer'){
+  // A fibre-optic cable visibly connects her hand to a blank NPC silhouette.
+  line([-25,-170],[-112,-145],coat,12);line([-112,-145],[-205,-85],glow,3);
+  x.fillStyle='#070b10';x.beginPath();x.ellipse(X-235*k,Y-102*k,23*k,29*k,0,0,Math.PI*2);x.fill();x.fillRect(X-257*k,Y-70*k,44*k,92*k);
+  x.strokeStyle=glow;x.lineWidth=3*k;x.beginPath();x.moveTo(X-205*k,Y-85*k);x.lineTo(X-235*k,Y-65*k);x.stroke();
+  for(let n=0;n<3;n++)line([-110,-145],[-160-n*20,-200],glow,2);
+ }else if(role==='tower'){
+  // Elevated silhouette on a tower edge, looking over the city.
+  x.fillStyle='#05090b';x.fillRect(X-190*k,Y+85*k,400*k,14*k);x.strokeStyle=glow;x.lineWidth=3*k;x.strokeRect(X-190*k,Y+85*k,400*k,14*k);
+  line([0,-240],[100,-310],glow,2);line([100,-310],[170,-310],glow,2);
+ }else{
+  line([-27,-175],[-62,-115],coat,12);line([27,-175],[66,-125],coat,12);
+  x.strokeStyle=glow;x.lineWidth=2*k;x.beginPath();x.arc(X,Y-260*k,78*k,Math.PI*1.08,Math.PI*1.9);x.stroke();
+ }
+ // Distinct hair movement and a subtle visor pulse.
+ x.globalAlpha=.18+.12*Math.sin(lt*2);x.fillStyle=glow;x.beginPath();x.ellipse(X,Y-276*k,55*k,9*k,0,0,Math.PI*2);x.fill();
+ x.restore();
+}
+
 function cyberDraw(sc,lt){
  const env=CYBER_ENV.includes(sc.cyberType)?sc.cyberType:chooseCyberEnvironment(sc,sc.i,new Set());
  const seed=(sc.seed||0)>>>0,rr=n=>rnd(seed+n*17.31),accent=sc.accent==='red'?'#ff2448':sc.accent==='cyan'?'#25e8ff':sc.accent==='amber'?'#ffc45c':sc.accent==='violet'?'#bd6cff':'#39ff7a';
@@ -1527,6 +1601,7 @@ function cyberDraw(sc,lt){
  }
  x.restore();
  drawDirectorMetaphor(sc,lt);
+ drawCyberWoman(sc,lt);
  if(cam==='overhead'){x.strokeStyle=cyan;x.lineWidth=5;x.strokeRect(70,70,W-140,H-140);for(let i=0;i<5;i++)x.strokeRect(110+i*35,110+i*35,W-220-i*70,H-220-i*70)}
  if(cam==='dutch'){x.strokeStyle=red;x.lineWidth=12;x.strokeRect(30,30,W-60,H-60)}
  const vignette=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.max(W,H)*.75);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(0,0,0,.65)');box(0,0,W,H,vignette);
