@@ -417,15 +417,12 @@ function hero(px,py,s,st,pose,open,wide){
  else if(pose==='wind')limb([[85,-480],[170,-570],[110,-690]]);
  else if(pose==='throw')limb([[85,-480],[190,-500],[270,-440]]);
  else limb([[85,-480],[145,-400],[125+sw*25,-420-open*60]]);
- x.lineWidth=4;x.fillStyle='#c9d3cc';x.fillRect(-28,-545,56,45);
+ // Canonical Ezra mascot: human silhouette, hair, hidden face, red visor.
  x.translate(0,-505);x.rotate(sw*.05+open*.015);x.translate(0,505);
- poly([[-62,-660],[62,-660],[60,-590],[36,-540],[0,-524],[-36,-540],[-60,-590]],'#eef3ee','#000');
- poly([[8,-660],[62,-660],[60,-590],[36,-540],[0,-524]],'rgba(0,60,25,.3)');
- poly([[-70,-625],[-76,-690],[-30,-728],[48,-722],[92,-672],[66,-632],[52,-668],[-15,-672],[-56,-652]],'#cbd6d0','#000');
- x.shadowColor=RED;x.shadowBlur=28;poly([[-68,-636],[68,-636],[54,-608],[12,-606],[0,-616],[-12,-606],[-54,-608]],RED);x.shadowBlur=0;
- x.strokeStyle='#345';x.beginPath();x.moveTo(2,-606);x.lineTo(10,-578);x.lineTo(-2,-576);x.stroke();
- x.fillStyle='#1a0508';x.strokeStyle='#000';x.beginPath();
- if(open>.08){x.ellipse(0,-555,wide,3+open*15,0,0,7);x.fill();x.stroke()}else{x.moveTo(-22,-554);x.quadraticCurveTo(2,-550,24,-561);x.stroke()}
+ x.fillStyle='#030507';x.beginPath();x.ellipse(0,-604,66,82,0,0,Math.PI*2);x.fill();
+ x.fillStyle='#05070a';x.beginPath();x.moveTo(-66,-625);x.quadraticCurveTo(-78,-710,-20,-735);x.quadraticCurveTo(48,-750,82,-680);x.lineTo(70,-625);x.lineTo(43,-655);x.lineTo(-36,-658);x.lineTo(-58,-628);x.closePath();x.fill();
+ x.shadowColor=RED;x.shadowBlur=32;x.fillStyle=RED;x.beginPath();x.roundRect(-69,-637,138,28,9);x.fill();x.shadowBlur=0;
+ x.fillStyle='#090b10';x.fillRect(-46,-631,92,15);
  x.restore();
 }
 
@@ -1406,7 +1403,7 @@ function drawDirectorMetaphor(sc,lt){
  else if(has(/wall|barrier|boundary|defen[cs]e|protect/))type='wall';
  else type=['thread','shadow','fork','screen','door','memory','weight','maze'][Math.abs(seed)%8];
  sc.visualMechanism=type;
- x.save();x.globalAlpha=.9;
+ x.save();x.globalAlpha=.42;
  if(type==='mirror'){
   x.fillStyle='#020906';x.fillRect(cx-235,cy-330,470,620);x.strokeStyle=c;x.lineWidth=13;x.strokeRect(cx-235,cy-330,470,620);
   person(cx-90,cy+190,1.05,white);x.save();x.translate(cx+90,cy+190);x.scale(-1,1);person(0,0,1.05,red);x.restore();
@@ -1550,6 +1547,36 @@ function drawVisualEvent(sc,lt){
  else if(type==='orbiting_debris'){x.globalAlpha=.8;x.strokeStyle=green;x.lineWidth=3;for(let n=0;n<18;n++){const a=lt*(.5+n*.015)+n*2.4,r=Math.min(W,H)*(.12+(n%5)*.055);x.fillStyle=n%3?red:cyan;x.beginPath();x.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r*.7,5+n%4*3,0,Math.PI*2);x.fill()}}
  x.restore();
 }
+function drawCinematicAtmosphere(sc,lt){
+ const seed=(sc.seed||0)>>>0,rr=n=>rnd(seed+n*41.7),red='#ff2448',green='#39ff7a',cyan='#25e8ff';
+ const danger=/fear|threat|rage|panic|danger|uneasy|dread/i.test((sc.mood||'')+' '+(sc.text||''));
+ const key=danger?red:(sc.accent==='cyan'?cyan:green);
+ x.save();
+ // Deep atmospheric haze gives foreground, middle distance and skyline separation.
+ const haze=x.createRadialGradient(W*.52,H*.56,Math.min(W,H)*.04,W*.52,H*.56,Math.max(W,H)*.72);
+ haze.addColorStop(0,'rgba(8,35,23,.02)');haze.addColorStop(.58,'rgba(4,18,13,.10)');haze.addColorStop(1,'rgba(0,0,0,.58)');
+ x.fillStyle=haze;x.fillRect(0,0,W,H);
+ // Slow volumetric light shafts, restrained so captions remain clear.
+ for(let i=0;i<4;i++){
+  const px=W*(.12+i*.25)+Math.sin(lt*.22+i)*W*.025;
+  const beam=x.createLinearGradient(px,0,px+W*.12,H);
+  beam.addColorStop(0,'rgba(70,255,150,0)');beam.addColorStop(.48,i%2?'rgba(57,255,122,.055)':'rgba(255,36,72,.045)');beam.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=beam;x.beginPath();x.moveTo(px-W*.035,0);x.lineTo(px+W*.11,0);x.lineTo(px+W*.24,H);x.lineTo(px+W*.04,H);x.closePath();x.fill();
+ }
+ // Rain and drifting particles create motion at several apparent depths.
+ for(let i=0;i<Math.floor(W/34);i++){
+  const depth=.35+rr(i)*.9,px=rr(i+200)*W,py=(rr(i+400)*H+lt*(150+depth*260))%(H+100)-50;
+  x.globalAlpha=.08+depth*.13;x.strokeStyle=i%7===0?red:key;x.lineWidth=depth*1.7;
+  x.beginPath();x.moveTo(px,py);x.lineTo(px-7*depth,py+24*depth);x.stroke();
+ }
+ for(let i=0;i<46;i++){
+  const px=(rr(i+700)*W+Math.sin(lt*.35+i)*18),py=(rr(i+900)*H-lt*(5+rr(i+1000)*14)+H*4)%H;
+  x.globalAlpha=.12+rr(i+1100)*.28;x.fillStyle=i%9===0?red:'#b8ffd0';x.beginPath();x.arc(px,py,1+rr(i+1200)*2.2,0,Math.PI*2);x.fill();
+ }
+ // Dark foreground framing makes the world feel like a photographed location.
+ const shade=x.createLinearGradient(0,H*.68,0,H);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(1,'rgba(0,0,0,.48)');x.fillStyle=shade;x.fillRect(0,H*.62,W,H*.38);
+ x.restore();
+}
 function cyberDraw(sc,lt){
  const env=CYBER_ENV.includes(sc.cyberType)?sc.cyberType:chooseCyberEnvironment(sc,sc.i,new Set());
  const seed=(sc.seed||0)>>>0,rr=n=>rnd(seed+n*17.31),accent=sc.accent==='red'?'#ff2448':sc.accent==='cyan'?'#25e8ff':sc.accent==='amber'?'#ffc45c':sc.accent==='violet'?'#bd6cff':'#39ff7a';
@@ -1613,6 +1640,7 @@ function cyberDraw(sc,lt){
   for(let i=0;i<30;i++){const a=i*.6+lt*.1,r=100+i*20;wire([W/2+Math.cos(a)*r,H/2+Math.sin(a)*r],[W/2+Math.cos(a+.8)*(r+120),H/2+Math.sin(a+.8)*(r+120)],red,3)}
  }
  x.restore();
+ drawCinematicAtmosphere(sc,lt);
  drawDirectorMetaphor(sc,lt);
  drawVisualEvent(sc,lt);
  drawCyberWoman(sc,lt);
