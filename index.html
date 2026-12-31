@@ -32,7 +32,7 @@ const $=id=>document.getElementById(id), C=$('c'), x=C.getContext('2d');
 let W=1920,H=1080;
 const FPS=24,SR=48000, FONT='"Share Tech Mono",monospace';
 const say=s=>$('status').textContent=s;
-let pcm,dur=0,words=[],lines=[],scenes=[],cancel=false,renderWakeLock=null,unlockedExportAudio=null;
+let pcm,dur=0,words=[],lines=[],scenes=[],ctas=[],ctaPlan=[],cancel=false,renderWakeLock=null,unlockedExportAudio=null;
 let renderBusy=false,asrPromise=null,prepareTimer;
 const cache={};
 const rnd=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
@@ -349,11 +349,12 @@ async function prepare(){
  if(!pcm)return;
  if(!words.length)throw Error('No speech was found. Check the recording.');
  if(prepare.pcm!==pcm){prepare.pcm=pcm;videoSeed=Math.random()*1e5|0}
- const matched=captions(),cuts=cutTimes(),count=cuts.length;scenes=[];
+ const matched=captions(),cuts=cutTimes(),count=cuts.length;scenes=[];ctas=[];ctaPlan=[];
  for(let i=0;i<count;i++){const s=cuts[i],e=cuts[i+1]??dur,text=words.filter(w=>w.s>=s&&w.s<e).map(w=>w.w).join(' ');
   const place=pick(PLACES,KEYS,scenes.map(c=>c.place),Object.values(KEYS).some(k=>k.test(text))?text:blockNo(s+.1)[1][blockNo(s+.1)[0]]||text,videoSeed+i),sign=pick(Object.keys(ICONS),SIGNS,scenes.map(c=>c.sign),text,videoSeed+i*3);
   scenes.push({s,i,text,place,sign,seed:videoSeed+i*131,lines:matched.filter(l=>l[0].s<e&&l.at(-1).e>s-.2)})}
  applyBrain();if($('ai').checked)await direct().catch(err=>console.warn('Optional local AI director skipped',err));
+  ctas=makeCtas(ctaPlan,dur,videoSeed);
  const own=[...$('pics').files],used=new Set();
  for(const c of scenes){
   if(own[c.i])c.pic=await createImageBitmap(own[c.i]).then(tint).catch(()=>null);
@@ -426,6 +427,23 @@ function hero(px,py,s,st,pose,open,wide){
  if(open>.08){x.ellipse(0,-555,wide,3+open*15,0,0,7);x.fill();x.stroke()}else{x.moveTo(-22,-554);x.quadraticCurveTo(2,-550,24,-561);x.stroke()}
  x.restore();
 }
+
+function makeCtas(aiPlan,total,seed){
+ const pools={subscribe:['SUBSCRIBE FOR MORE','STAY CURIOUS — SUBSCRIBE','FOLLOW THE NEXT QUESTION','MORE IDEAS. FEWER COMFORTS.','SUBSCRIBE. THINK DEEPER.','JOIN THE UNCOMFORTABLE'],comment:['WHAT DO YOU THINK?','COMMENT YOUR TAKE','AGREE OR DISAGREE?','SAY IT IN THE COMMENTS','WHAT DID I MISS?','BE HONEST BELOW'],share:['SEND THIS TO SOMEONE','SHARE THE REALISATION','KNOW SOMEONE WHO NEEDS THIS?','PASS THE IDEA ON','SHARE THIS CONVERSATION']};
+ const clean=v=>String(v||'').replace(/[<>]/g,'').replace(/\\s+/g,' ').trim().slice(0,42).toUpperCase();
+ const valid=(Array.isArray(aiPlan)?aiPlan:[]).map(v=>({time:Number(v.time??v.at),kind:String(v.kind||v.type||'').toLowerCase(),text:clean(v.text)})).filter(v=>Number.isFinite(v.time)&&v.time>=6&&v.time<=total-4&&v.text.length>=5).sort((a,b)=>a.time-b.time);
+ const out=[];
+ for(const v of valid){if(out.length>=5)break;if(out.some(q=>Math.abs(q.time-v.time)<13))continue;const kind=['subscribe','comment','share'].includes(v.kind)?v.kind:/comment|reply|opinion|question/.test(v.text.toLowerCase())?'comment':/share|send|pass/.test(v.text.toLowerCase())?'share':'subscribe';out.push({time:v.time,kind,text:v.text});}
+ const target=total>=150?4:total>=65?3:total>=30?2:1,fallbackTimes=target===4?[.13,.37,.64,.86]:target===3?[.18,.51,.82]:target===2?[.3,.72]:[.62],fallbackKinds=['subscribe','comment','share','subscribe'];
+ for(let i=0;out.length<target&&i<fallbackTimes.length;i++){const kind=fallbackKinds[(i+(seed%3))%fallbackKinds.length],list=pools[kind],offset=(rnd(seed+i*43)-.5)*Math.min(8,total*.035),time=Math.max(6,Math.min(total-4,total*fallbackTimes[i]+offset));if(out.some(q=>Math.abs(q.time-time)<13))continue;const options=list.filter(v=>!out.some(q=>q.text===v)),text=options[Math.floor(rnd(seed+i*71)*options.length)]||list[i%list.length];out.push({time,kind,text});}
+ return out.sort((a,b)=>a.time-b.time).slice(0,5).map((v,i)=>({...v,id:i,duration:2.9}));
+}
+function drawCta(t){
+ const item=ctas.find(v=>t>=v.time-.22&&t<=v.time+v.duration);if(!item)return;
+ const age=t-item.time,enter=Math.max(0,Math.min(1,(age+.22)/.38)),leave=Math.max(0,Math.min(1,(item.time+item.duration-t)/.32)),ease=enter*enter*(3-2*enter),alpha=Math.min(1,leave),tall=H>W,margin=tall?34:48,bw=Math.min(W*(tall?.58:.34),tall?590:650),bh=tall?100:88,x0=-bw+(margin+bw)*ease,y0=tall?H*.105:H*.075;
+ x.save();x.globalAlpha=alpha;x.translate(x0,y0);x.shadowColor='#ff173b';x.shadowBlur=24;x.fillStyle='#d9002b';x.fillRect(0,0,bw,bh);x.shadowBlur=0;x.strokeStyle='#ff536d';x.lineWidth=3;x.strokeRect(2,2,bw-4,bh-4);x.fillStyle='#fff';x.textAlign='left';x.textBaseline='middle';const fontSize=Math.min(tall?35:36,bh*.43);x.font='900 '+fontSize+'px Arial, sans-serif';let label=item.text;while(x.measureText(label).width>bw-38&&label.length>12)label=label.slice(0,-1);x.fillText(label,20,bh/2,bw-38);x.restore();
+}
+
 function caption(l,st,cx,y){
   if(!l?.length)return;
   // Long sentences are displayed as short, time-aligned chunks. This keeps
@@ -578,6 +596,7 @@ function paint(t){
  if(close&&!end){const b=H*.08*clamp(lt*3);box(0,0,W,b,'#000');box(0,H-b,W,b,'#000')}
  const l=sc.lines.concat(scenes[i-1]?.lines||[]).find(q=>t>=q[0].s-.08&&t<=q.at(-1).e+.12);
  caption(l,t,close||px<W/2?W*.62:W*.4,H*.87);
+  drawCta(t);
  if(T>=1&&T<1.7){x.strokeStyle='#fff';for(let k=0;k<22;k++){x.lineWidth=2+rnd(k)*5;x.beginPath();let qx=W/2,qy=H*.48;x.moveTo(qx,qy);for(let m=1;m<6;m++){const a=k/22*6.28+(rnd(k*9+m)-.5)*.6;qx+=Math.cos(a)*W*.14;qy+=Math.sin(a)*W*.14;x.lineTo(qx,qy)}x.stroke()}}
  for(let k=0;k<90;k++)box(rnd(k+st*7)*W,rnd(k*3+st*11)*H,3,3,'rgba(255,255,255,.16)');
  const g=x.createRadialGradient(W/2,H/2,H*.45,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,'transparent');g.addColorStop(1,'rgba(0,0,0,.65)');box(0,0,W,H,g);
@@ -1042,7 +1061,7 @@ async function autoDirect(){
  const script=$('tx').value.trim(),story=scenes.map((sc,i)=>({scene:i+1,start:+sc.s.toFixed(2),end:+((scenes[i+1]?scenes[i+1].s:dur)).toFixed(2),duration:+(((scenes[i+1]?scenes[i+1].s:dur)-sc.s)).toFixed(2),spoken_text:(sc.text||'').slice(0,360)}));
  const memory={recentFilms:brain.director.films.slice(-5),recentMotifs:brain.director.motifs.slice(-45),environmentScores:brain.director.environmentScores,cameraScores:brain.director.cameraScores,lessons:brain.director.lessons.slice(-12),preferredSceneLength:brain.sceneLen};
  const system='You are a world-class narrative film director, psychological analyst, production designer and continuity editor. Read the complete script as an argument, not a bag of keywords. Identify thesis, hidden premise, psychological mechanism, defence, conflict, reversal, emotional escalation and payoff. For every audio window design a distinct shot with a foreground subject, a physical prop, a spatial relationship and a visible action that communicates the line without text. Use visual metaphors that can be understood in one second, then add symbolic depth. Maintain a coherent film grammar and recurring motif that evolves rather than repeats. Vary shot scale, lens, camera height, depth, silhouette, environment, lighting, motion, colour and composition. Dark cybernetic cinema is the visual language, not a requirement to fill every frame with green code. Make the images specific, cinematic, emotionally legible and meaningfully different. Avoid generic stock montage, random icons, repeated tunnels, repeated faceless silhouettes and repeated centred portals. ABSOLUTE VISUAL TEXT BAN: do not create readable words, letters, numbers, labels, signs, interface text, logos, watermarks, badges, notification banners, title cards, speech bubbles or typography anywhere in the artwork, including on screens, props, buildings or clothing. Screens and signs must contain only abstract shapes, blank panels or non-linguistic graphics. The separate timed caption renderer is the only permitted source of readable text in the finished video. Respect the script; do not invent facts.';
- const schema='Return only JSON: {"film":{"thesis":"one sentence","emotional_arc":["..."],"visual_grammar":"...","palette":"..."},"scenes":[{"scene":1,"meaning":"psychological meaning of this line","visual":"specific filmable composition with foreground subject, prop, background and light, 30-55 words","action":"one visible action that changes during the shot","environment":"one supplied environment","motif":"distinctive visual metaphor","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"camera or subject movement","mood":"one word","accent":"green|red|cyan|amber|violet","hold":"short|normal|long","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Use each scene number exactly once. Shots should last 4.5-7 seconds where possible; hold communicates emphasis, supplied audio timing is authoritative.';
+ const schema='Return only JSON: {"film":{"thesis":"one sentence","emotional_arc":["..."],"visual_grammar":"...","palette":"...","ctas":[{"time":18,"kind":"subscribe|comment|share","text":"short engaging CTA, max 42 characters"}]},"scenes":[{"scene":1,"meaning":"psychological meaning of this line","visual":"specific filmable composition with foreground subject, prop, background and light, 30-55 words","action":"one visible action that changes during the shot","environment":"one supplied environment","motif":"distinctive visual metaphor","camera":"wide|close|low|overhead|tracking|profile|macro|dutch|aerial|static","movement":"camera or subject movement","mood":"one word","accent":"green|red|cyan|amber|violet","hold":"short|normal|long","transition":"cut|match-cut|glitch|dissolve|whip|hard-black"}]}. Use each scene number exactly once. Plan 3-5 varied CTAs across the full video, spaced well apart and placed at natural moments. Vary subscribe, comment and share prompts; never repeat wording. Choose exact times in seconds, away from the opening and final moments. Shots should last 4.5-7 seconds where possible; hold communicates emphasis, supplied audio timing is authoritative.';
  const context='\nENVIRONMENT LIBRARY: '+CYBER_ENV.join(', ')+'\nLEARNING MEMORY:\n'+JSON.stringify(memory)+'\nCOMPLETE SCRIPT:\n'+script+'\nAUDIO-ALIGNED SCENE WINDOWS:\n'+JSON.stringify(story);
  const gpmt=system+'\nYou are narrative director. Prioritise interpretation, story arc, composition, emotional progression and metaphors. '+schema+context;
  const opmt=system+'\nYou are production designer and second director. Independently interpret the script; challenge generic ideas and select distinctive cyber environments, props, motifs, movement, transitions and palette. '+schema+context;
@@ -1096,6 +1115,7 @@ async function autoDirect(){
   sc.originalityScore=Math.max(1,Math.min(10,10-(i&&scenes[i-1].visualMechanism===sc.visualMechanism?3:0)-(i&&scenes[i-1].cyberType===sc.cyberType?2:0)));
  }
  const film=(gp&&gp.film)||(op&&op.film)||{thesis:script.slice(0,180),visual_grammar:'dark cybernetic psychological cinema'};
+  ctaPlan=[...((gp&&gp.film&&Array.isArray(gp.film.ctas))?gp.film.ctas:[]),...((op&&op.film&&Array.isArray(op.film.ctas))?op.film.ctas:[])];
  brain.director.lastCritique={note:critique?.film?.film_note||critique?.film_note||'Local originality audit applied',repaired,averageScore:scored?+(totalScore/scored).toFixed(1):null,at:new Date().toISOString()};
 
  brain.director.totalFilms=(brain.director.totalFilms||0)+1;brain.director.lastFilm={thesis:film.thesis||'',visualGrammar:film.visual_grammar||'',providers:providers,scenes:scenes.length,at:new Date().toISOString()};
