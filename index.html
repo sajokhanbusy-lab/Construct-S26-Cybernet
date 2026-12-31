@@ -417,12 +417,15 @@ function hero(px,py,s,st,pose,open,wide){
  else if(pose==='wind')limb([[85,-480],[170,-570],[110,-690]]);
  else if(pose==='throw')limb([[85,-480],[190,-500],[270,-440]]);
  else limb([[85,-480],[145,-400],[125+sw*25,-420-open*60]]);
- // Canonical Ezra mascot: human silhouette, hair, hidden face, red visor.
+ x.lineWidth=4;x.fillStyle='#c9d3cc';x.fillRect(-28,-545,56,45);
  x.translate(0,-505);x.rotate(sw*.05+open*.015);x.translate(0,505);
- x.fillStyle='#030507';x.beginPath();x.ellipse(0,-604,66,82,0,0,Math.PI*2);x.fill();
- x.fillStyle='#05070a';x.beginPath();x.moveTo(-66,-625);x.quadraticCurveTo(-78,-710,-20,-735);x.quadraticCurveTo(48,-750,82,-680);x.lineTo(70,-625);x.lineTo(43,-655);x.lineTo(-36,-658);x.lineTo(-58,-628);x.closePath();x.fill();
- x.shadowColor=RED;x.shadowBlur=32;x.fillStyle=RED;x.beginPath();x.roundRect(-69,-637,138,28,9);x.fill();x.shadowBlur=0;
- x.fillStyle='#090b10';x.fillRect(-46,-631,92,15);
+ poly([[-62,-660],[62,-660],[60,-590],[36,-540],[0,-524],[-36,-540],[-60,-590]],'#eef3ee','#000');
+ poly([[8,-660],[62,-660],[60,-590],[36,-540],[0,-524]],'rgba(0,60,25,.3)');
+ poly([[-70,-625],[-76,-690],[-30,-728],[48,-722],[92,-672],[66,-632],[52,-668],[-15,-672],[-56,-652]],'#cbd6d0','#000');
+ x.shadowColor=RED;x.shadowBlur=28;poly([[-68,-636],[68,-636],[54,-608],[12,-606],[0,-616],[-12,-606],[-54,-608]],RED);x.shadowBlur=0;
+ x.strokeStyle='#345';x.beginPath();x.moveTo(2,-606);x.lineTo(10,-578);x.lineTo(-2,-576);x.stroke();
+ x.fillStyle='#1a0508';x.strokeStyle='#000';x.beginPath();
+ if(open>.08){x.ellipse(0,-555,wide,3+open*15,0,0,7);x.fill();x.stroke()}else{x.moveTo(-22,-554);x.quadraticCurveTo(2,-550,24,-561);x.stroke()}
  x.restore();
 }
 
