@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Construct: Retention Engine — audio to video people finish</title>
+<title>Construct: audio to video</title>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark}
@@ -13,7 +13,7 @@ textarea,input[type=range],canvas{width:100%;box-sizing:border-box}
 #status{min-height:1.4em;color:#fff}
 </style>
 <h1>CONSTRUCT</h1>
-<p>One-click video creation. Upload narration, paste your script, then click Generate. Construct transcribes automatically, verifies every displayed sentence against the recording, and changes artwork every 4.5 seconds, with a retention engine: 3-second accusation hook, karaoke captions, mascot interrogator, pattern interrupts, beat map. Free-to-use artwork is used when available; original coded artwork fills every gap.</p>
+<p>One-click video creation. Upload narration, paste your script, then click Generate. Construct transcribes automatically, verifies every displayed sentence against the recording, and changes artwork every 4.5 seconds. Free-to-use artwork is used when available; original coded artwork fills every gap.</p>
 <label>1. Your recording <input type="file" id="au" accept="audio/*,video/*"></label>
 <label>Video title (also used on your YouTube thumbnail) <input id="title" value="WAKE UP" maxlength="40"></label>
 <label>Your own pictures (optional) <input type="file" id="pics" accept="image/*" multiple></label>
@@ -1677,145 +1677,6 @@ async function buildCyberSvg(sc){
 
 const worldBeforeCyberLibrary=world;
 world=(sc,lt)=>{if(sc.directorText){cyberDraw(sc,lt);return}worldBeforeCyberLibrary(sc,lt)};
-
-
-// ===== RETENTION ENGINE v2 (additive overlay; core Construct untouched) =====
-const RET={on:true,sfx:true,book:true,demo:false,lastInterrupt:-99};
-const BOOK='personas8.gumroad.com/l/spook-audit';
-const ACCUSE=/\b(you|your|never|always|lie|lying|fake|mask|debt|hate|fear|afraid|lost|perform|pretend|script|spook|normie|owe|trapped|prison|truth|stop|wake)\b/i;
-function retUI(){
- const d=document.createElement('div');d.id='retention';
- d.innerHTML=`<h2 style="color:#fff;text-shadow:0 0 14px #f00">⚡ RETENTION ENGINE</h2>
- <p>Hook in 3s · karaoke captions · mascot interrogator · pattern interrupts every 45–75s · beat map · dead-air + risk warnings · book bridge at 40%.</p>
- <label><input type=checkbox id=retOn checked> Retention overlay ON</label>
- <label><input type=checkbox id=retSfx checked> Interrupt SFX (preview)</label>
- <label><input type=checkbox id=retBook checked> Spook Audit cards (40% + end, never first 60s)</label>
- <button type=button id=retDemo>▶ DEMO — see it lit (no recording needed)</button>
- <button type=button id=retAnalyse>Analyse retention risks</button>
- <button type=button id=retSrt>Export captions .srt</button>
- <button type=button id=retThumb>Export thumbnail frame</button>
- <button type=button id=retPack>Copy packaging (title/pinned/description)</button>
- <button type=button id=retSave>Save project</button>
- <label>Load project <input type=file id=retLoad accept=".json"></label>
- <canvas id=beatmap width=1200 height=140 style="width:100%;background:#021608;border:1px solid #1d7a3c"></canvas>
- <div id=retReport style="white-space:pre-wrap;color:#fff"></div>`;
- document.body.appendChild(d);
- $('retOn').onchange=e=>RET.on=e.target.checked;
- $('retSfx').onchange=e=>RET.sfx=e.target.checked;
- $('retBook').onchange=e=>RET.book=e.target.checked;
- $('retDemo').onclick=retDemo;$('retAnalyse').onclick=()=>retReport(true);
- $('retSrt').onclick=retSrt;$('retThumb').onclick=()=>{draw(Math.min(1.5,dur/2||1.5));C.toBlob(b=>dl(b,'ezra-thumbnail.png'))};
- $('retPack').onclick=retPack;$('retSave').onclick=()=>dl(new Blob([JSON.stringify({title:$('title').value,script:$('tx').value})],{type:'application/json'}),'construct-project.json');
- $('retLoad').onchange=async e=>{const j=JSON.parse(await e.target.files[0].text());$('title').value=j.title||'';$('tx').value=j.script||'';say('Project loaded.')};
-}
-function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
-function interrupts(){const out=[];if(dur>90)for(let t=55;t<dur-20;t+=60)out.push(t);return out}
-function mascot(cx,cy,s,t,pulse){
- x.save();x.translate(cx,cy);x.scale(s,s);
- x.fillStyle='#0a0a0f';x.beginPath();x.moveTo(-70,150);x.lineTo(-45,40);x.lineTo(45,40);x.lineTo(70,150);x.closePath();x.fill();
- x.strokeStyle='#fff';x.lineWidth=3;x.stroke();
- x.fillStyle='#39ff6a';x.beginPath();x.moveTo(-28,55);x.lineTo(28,55);x.lineTo(0,130);x.closePath();x.fill();
- x.fillStyle='#9aa3ad';x.beginPath();x.moveTo(-55,-30);x.lineTo(-40,-95);x.lineTo(0,-70);x.lineTo(40,-95);x.lineTo(55,-30);x.lineTo(38,45);x.lineTo(-38,45);x.closePath();x.fill();
- x.strokeStyle='#000';x.lineWidth=4;x.stroke();
- const g=18+22*pulse;x.shadowColor='#f00';x.shadowBlur=g;x.fillStyle='#ff1a1a';
- x.beginPath();x.moveTo(-48,-28);x.lineTo(48,-28);x.lineTo(38,2);x.lineTo(-38,2);x.closePath();x.fill();x.shadowBlur=0;
- x.fillStyle='#000';x.beginPath();x.ellipse(0,28,10,7+5*pulse,0,0,7);x.fill();
- x.strokeStyle='#cfd6dd';x.lineWidth=9;x.beginPath();x.moveTo(55,90);x.lineTo(115,45+Math.sin(t*3)*6);x.stroke();
- x.restore();
-}
-function karaoke(t){
- const cur=words.filter(w=>t>=w.s-2.2&&t<w.e+1.2).slice(-7);if(!cur.length)return;
- x.save();x.textAlign='center';x.font='900 64px Arial,sans-serif';
- const widths=cur.map(w=>x.measureText(w.w.toUpperCase()+' ').width);
- let px=W/2-widths.reduce((a,b)=>a+b,0)/2;
- x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,H-190,W,110);
- cur.forEach((w,i)=>{const active=t>=w.s&&t<w.e,hot=ACCUSE.test(w.w);
-  x.fillStyle=active?(hot?'#ff2a2a':'#39ff6a'):'#fff';
-  x.strokeStyle='#000';x.lineWidth=8;const s=w.w.toUpperCase()+' ';
-  x.strokeText(s,px+widths[i]/2,H-112);x.fillText(s,px+widths[i]/2,H-112);px+=widths[i]});
- x.restore();
-}
-function bigText(lines,y,size,col){x.save();x.textAlign='center';x.font=`900 ${size}px Arial,sans-serif`;
- lines.forEach((l,i)=>{x.strokeStyle='#000';x.lineWidth=14;x.strokeText(l,W/2,y+i*(size+14));x.fillStyle=col;x.fillText(l,W/2,y+i*(size+14))});x.restore()}
-const drawCore=draw;
-draw=function(t){
- drawCore(t);if(!RET.on||!scenes.length)return;
- const pulse=Math.max(0,1-Math.abs(Math.sin(t*2.2)));
- // colour chapter tint rotation
- const hues=['rgba(255,0,40,.07)','rgba(0,90,255,.07)','rgba(0,255,120,.06)','rgba(255,170,0,.07)'];
- x.fillStyle=hues[Math.floor(t/45)%4];x.fillRect(0,0,W,H);
- // HOOK 0-3s: giant accusation, no fade
- if(t<3){x.fillStyle='rgba(0,0,0,.45)';x.fillRect(0,0,W,H);
-  bigText(($('title').value||'WAKE UP').toUpperCase().split(' ').reduce((a,w)=>{if(!a.length||(a[a.length-1]+' '+w).length>14)a.push(w);else a[a.length-1]+=' '+w;return a},[]).slice(0,3),300,150,'#fff');
-  mascot(W/2,H-260,1.5,t,1);}
- else mascot(150,H-230,.85,t,pulse);
- // open-loop caption 3-7s
- if(t>=3&&t<7)bigText(['STAY. THIS GETS WORSE.'],150,72,'#ff2a2a');
- // pattern interrupts
- for(const it of interrupts()){const d=t-it;
-  if(d>=0&&d<.45){x.fillStyle=d<.12?'rgba(255,255,255,.85)':'rgba(255,0,40,.35)';x.fillRect(0,0,W,H);
-   bigText(['BUT WAIT.'],H/2,130,'#fff');
-   if(RET.sfx&&RET.demo&&Math.abs(RET.lastInterrupt-it)>1){RET.lastInterrupt=it;blip()}}}
- // mid re-hook
- if(dur>120&&t>dur/2&&t<dur/2+3)bigText(['MOST PEOPLE STOP HERE.','THAT IS THE SCRIPT WORKING.'],180,64,'#39ff6a');
- // book bridge 40% + end CTA (never <60s)
- if(RET.book&&dur>150&&t>=Math.max(60,dur*.4)&&t<Math.max(60,dur*.4)+5){
-  x.fillStyle='rgba(0,0,0,.78)';x.fillRect(W*.18,H*.3,W*.64,H*.34);
-  bigText(['THE SPOOK AUDIT','Catch the script live. 14 days.',BOOK],H*.42,64,'#fff');}
- if(RET.book&&dur>60&&t>dur-6){x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
-  bigText(['NOW AUDIT YOURSELF.','THE SPOOK AUDIT — $17',BOOK,'Next video →'],340,84,'#fff');mascot(W/2,H-220,1.2,t,1);}
- karaoke(t);
-};
-function blip(){try{const a=blip.a??=new AudioContext(),o=a.createOscillator(),g=a.createGain();
- o.frequency.setValueAtTime(180,a.currentTime);o.frequency.exponentialRampToValueAtTime(40,a.currentTime+.25);
- g.gain.setValueAtTime(.25,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.3);
- o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.32)}catch{}}
-function retReport(show){
- const r=[];const script=$('tx').value||'';
- const wpm=dur?words.length/(dur/60):0;
- r.push(`Duration ${dur?dur.toFixed(0)+'s':'—'} · words ${words.length} · pace ${wpm?wpm.toFixed(0)+' wpm':'—'} (target 135–160, max 7:00)`);
- if(dur>420)r.push('⚠ OVER 7 MINUTES — cut it.');
- if(!ACCUSE.test(script.slice(0,220)))r.push('⚠ Hook has no accusation in first lines — viewer must defend themselves.');
- if(!/\b(stirner|nietzsche|foucault|freud|jung|sartre|lacan|hume|camus|marx|becker)\b/i.test(script.slice(0,900)))r.push('⚠ No named thinker early — winner pattern needs searchable subject.');
- const qs=(script.match(/\?/g)||[]).length;r.push(`Questions: ${qs} ${dur&&qs<dur/90?'⚠ add one every ~90s':''}`);
- // dead air + loudness from pcm
- if(pcm&&pcm.length){let sil=0,maxSil=0,run=0,sum=0;const step=SR/10;
-  for(let i=0;i<pcm.length;i+=step){let e=0;for(let k=i;k<i+step&&k<pcm.length;k+=16)e+=pcm[k]**2;sum+=e;
-   if(e<.0005){run+=.1;maxSil=Math.max(maxSil,run)}else run=0}
-  const rms=Math.sqrt(sum/(pcm.length/step));
-  r.push(`Longest silence ~${maxSil.toFixed(1)}s ${maxSil>.8?'⚠ dead air >0.8s — trim':''} · loudness RMS ${rms.toFixed(3)} ${rms<.04?'⚠ quiet — normalise to ~-14 LUFS':''}`)}
- r.push(`Interrupts at: ${interrupts().map(t=>t.toFixed(0)+'s').join(', ')||'—'} · Book bridge: ${dur>150?Math.max(60,dur*.4).toFixed(0)+'s':'end card only'}`);
- if(show)$('retReport').textContent=r.join('\n');
- drawBeat();return r;
-}
-function drawBeat(){const c=$('beatmap');if(!c||!dur)return;const g=c.getContext('2d');
- g.clearRect(0,0,1200,140);g.fillStyle='#39ff6a';g.fillRect(0,60,1200,8);
- const mark=(t,col,label)=>{const px=t/dur*1180+10;g.fillStyle=col;g.fillRect(px,20,4,90);g.font='16px monospace';g.fillText(label,px-14,16)};
- mark(0,'#f00','HOOK');mark(7,'#ff0','LOOP');interrupts().forEach(t=>mark(t,'#f0f','INT'));
- if(dur>120)mark(dur/2,'#0ff','REHOOK');if(dur>150)mark(Math.max(60,dur*.4),'#fff','BOOK');mark(dur-5,'#fff','CTA');
- scenes.forEach(s=>{g.fillStyle='rgba(255,255,255,.5)';g.fillRect(s.s/dur*1180+10,100,2,24)});}
-function retSrt(){if(!words.length)return say('No aligned words yet — transcribe or run demo first.');
- const fmt=s=>{const h=String(s/3600|0).padStart(2,'0'),m=String(s/60%60|0).padStart(2,'0'),ss=(s%60).toFixed(3).padStart(6,'0');return `${h}:${m}:${ss.replace('.',',')}`};
- let out='',n=1;for(let i=0;i<words.length;i+=7){const c=words.slice(i,i+7);
-  out+=`${n++}\n${fmt(c[0].s)} --> ${fmt(c.at(-1).e)}\n${c.map(w=>w.w).join(' ')}\n\n`}
- dl(new Blob([out],{type:'text/plain'}),'ezra-captions.srt')}
-function retPack(){const t=$('title').value||'WAKE UP';
- const txt=`TITLE: ${t}\nTHUMBNAIL: mascot bottom-left pointing · one giant object · max 3-word accusation · rotating background\nPINNED: Be honest — which line caught you? The 14-day audit I built for this: https://${BOOK}\nDESCRIPTION:\n${t}\n\nThe Spook Audit — de-spook your mind in 14 days: https://${BOOK}\n\nChapters:\n00:00 The accusation\n00:40 The thinker\n01:00 The mechanism`;
- navigator.clipboard?.writeText(txt);say('Packaging copied.')}
-function retDemo(){
- RET.demo=true;
- const script="You are not reading. You are performing. Think about the last book you opened in public. How many pages did you absorb, and how many were for the room? Sartre called this bad faith. You play the role so hard you forget it is a role. But here is where it gets worse. The performance does not stop at the cafe. It runs your job, your face, your whole life. Most people stop here. That is the script working. Knowing this changes nothing. You have to catch it live, in the moment, for fourteen days. So next time you perform, ask yourself one question. Who is this actually for?";
- $('title').value="YOU'RE NOT READING";$('tx').value=script;
- const ws=script.split(/\s+/);let t=.2;words=ws.map(w=>{const d=.32+w.length*.028;const o={w,s:t,e:t+d};t+=d+.06;return o});
- dur=t+7;pcm=new Float32Array(SR*dur);
- for(let i=0;i<pcm.length;i++)pcm[i]=Math.sin(i/SR*220)*.08*(0.5+0.5*Math.sin(i/SR*2));
- scenes=[];for(let s=0,i=0;s<dur;s+=4.5,i++)scenes.push({s,i,text:ws.slice(i*8,i*8+8).join(' '),place:PLACES[i%PLACES.length],sign:Object.keys(ICONS)[i%Object.keys(ICONS).length],seed:1000+i*131,lines:[],womanRole:'observer'});
- try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(script);u.rate=1.02;u.pitch=.7;speechSynthesis.speak(u)}catch{}
- const t0=performance.now();(function loop(){const el=(performance.now()-t0)/1000;draw(Math.min(el,dur));
-  $('scrub').value=el/dur*1000;if(el<dur&&RET.demo)requestAnimationFrame(loop);else RET.demo=false})();
- retReport(true);say('DEMO running — hook, karaoke, mascot, interrupts, book card. This is the retention layer over your Construct.');
-}
-retUI();
 
 </script>
 </html>
