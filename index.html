@@ -1678,5 +1678,305 @@ async function buildCyberSvg(sc){
 const worldBeforeCyberLibrary=world;
 world=(sc,lt)=>{if(sc.directorText){cyberDraw(sc,lt);return}worldBeforeCyberLibrary(sc,lt)};
 
+
+/* ===== RUTHLESS PACKAGING ENGINE (titles / thumbnails / description only) =====
+   Evidence: 14/15 top Ezra videos name a thinker/work/concept, 10/15 say
+   "Explained", CTR 4.5-15.3%. Generic "Why You" hooks: 0.6-2.5%.
+   Law: title carries searchable named subject; thumbnail accuses (max 3 words,
+   never repeats title); viewer must feel they have to defend themselves. */
+const PKG_BOOK='https://personas8.gumroad.com/l/spook-audit';
+const PKG_THINKERS=[
+ ['Max Stirner','spooks','The Ego and Its Own'],['Nietzsche','ressentiment','Genealogy of Morality'],
+ ['Foucault','the panopticon','History of Madness'],['David Hume','the self','A Treatise of Human Nature'],
+ ['Albert Camus','the absurd','The Stranger'],['Karl Marx','alienation','alienation'],
+ ['Ernest Becker','the denial of death','The Denial of Death'],['Jean-Paul Sartre','bad faith','Being and Nothingness'],
+ ['Freud','repetition compulsion','Beyond the Pleasure Principle'],['Carl Jung','the shadow','the shadow'],
+ ['Lacan','the mirror stage','the mirror stage'],['Schopenhauer','the will','The World as Will and Representation'],
+ ['Kierkegaard','despair','The Sickness Unto Death'],['Heidegger','authenticity','Being and Time'],
+ ['Erich Fromm','the fear of freedom','Escape from Freedom'],['R. D. Laing','the divided self','The Divided Self'],
+ ['Erving Goffman','the performance of self','The Presentation of Self'],['Byung-Chul Han','the burnout society','The Burnout Society'],
+ ['Hannah Arendt','the banality of evil','Eichmann in Jerusalem'],['Diogenes','cynicism','cynicism'],
+ ['Epictetus','control','the Enchiridion'],['Marcus Aurelius','mortality','Meditations'],
+ ['Simone Weil','attention','attention'],['Winnicott','the false self','the false self'],
+ ['Spinoza','bondage','Ethics'],['Rousseau','amour-propre','amour-propre'],['Hobbes','fear','Leviathan'],
+ ['Plato','the cave','the allegory of the cave'],['Kant','enlightenment','What Is Enlightenment'],
+ ['Hegel','recognition','the master-slave dialectic'],['Judith Butler','performativity','Gender Trouble'],
+ ['Slavoj Zizek','ideology','ideology'],['Bourdieu','habitus','habitus'],['Emil Cioran','pessimism','pessimism']];
+const PKG_CONCEPTS=['normies','the shadow','bad faith','alienation','the panopticon','death denial','the absurd','ressentiment','herd morality','the false self','projection','repetition compulsion','learned helplessness','cognitive dissonance','coercive control','therapy culture','AI companions','AI girlfriends','emotional debt','the mask','social performance','people pleasing','doomscrolling','loneliness','superstition','stalking','obsession','nihilism','holism','free will','consciousness','identity','shame','guilt','envy','resentment'];
+const PKG_MOOD=['healing','journey','understood','mindfulness','wellness','self love','inner peace','growth','empowerment','authentic living'];
+const PKG_ACCUSE=[["YOU'RE PERFORMING",'performance'],["NOBODY'S FOOLED",'exposure'],['THE MASK SLIPS','exposure'],['YOU OWE NOTHING','debt'],['DEBT BREEDS HATE','debt'],["YOU'RE LOST",'lost'],['IT OWNS YOU','control'],['STOP LYING','lying'],['YOU CHOSE THIS','choice'],['THEY PROGRAMMED YOU','control'],['YOUR BRAIN LIES','lying'],['JUST IN CASE','fear'],['NO HIDING PLACE','exposure'],['SHE ISN\'T REAL','unreal'],['COMFORT ISN\'T LOVE','love'],['TOO HEALED TO LOVE','love'],['SECRETLY FAKING IT','performance'],['BORN BEHIND?','debt'],['UNSEEN IN A CROWD','lonely'],['NOBODY KNOWS YOU','lonely'],['YOU HATE YOUR SAVIOUR','debt'],['NEED CONFIRMATION?','lost'],['THE CAGE IS OPEN','control'],['YOU LOVE YOUR CHAINS','control']];
+const PKG_OBJECTS=[['mask','a giant cracked white theatre mask'],['chain','a giant golden debt chain with a huge padlock'],['mirror','a giant cracked mirror reflecting nothing'],['eye','a giant surveillance eye'],['door','a giant open door into darkness'],['book','a giant book with eyes on the cover'],['strings','giant puppet strings from above'],['cage','a giant open cage'],['pin','a giant glowing blue location pin stabbed into a map'],['file','a giant patient file stamped in red']];
+const PKG_BGS=[['red','#2a0208','#ff2440'],['blue','#020a2a','#2e7bff'],['green','#022a12','#19e065'],['amber','#2a1a02','#ffb020'],['violet','#18022a','#9b4dff']];
+let pkgLast=null;
+const pkgCap=s=>String(s||'').trim().replace(/\s+/g,' ');
+const pkgTitleCase=s=>pkgCap(s).replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(On|Of|The|And|A|In|To)\b/g,(m,o)=>o===0?m:m.toLowerCase());
+function pkgDetect(script,topic,override){
+ const hay=(topic+' '+script+' '+$('title').value).toLowerCase();
+ let thinker=null,concept=null,work=null;
+ if(override){const o=PKG_THINKERS.find(t=>t[0].toLowerCase().includes(override.toLowerCase())||override.toLowerCase().includes(t[0].split(' ').pop().toLowerCase()));thinker=o?o[0]:pkgTitleCase(override);work=o?o[2]:null;concept=o?o[1]:null}
+ if(!thinker)for(const t of PKG_THINKERS){const last=t[0].split(' ').pop().toLowerCase();if(new RegExp('\\b'+last+'\\b').test(hay)){thinker=t[0];concept=t[1];work=t[2];break}}
+ if(!concept)for(const c of PKG_CONCEPTS)if(hay.includes(c)){concept=c;break}
+ if(!concept&&topic)concept=pkgCap(topic).toLowerCase();
+ if(!concept){const p=thumbPhrase(script);concept=p.slice(0,2).join(' ')||'your mind'}
+ return {thinker,concept,work};
+}
+function pkgHookPhrase(d,topic){
+ const t=pkgCap(topic);
+ const c=d.concept;
+ const map={'spooks':'You Owe Nothing to Anyone','bad faith':"You're Not Reading. You're Performing",'the shadow':'What Enrages You Is Your Shadow','alienation':'Your Job Is Eating Your Life','the panopticon':'You Police Yourself Now','the denial of death':'Everything You Do Is Fear of Death','the absurd':'The Universe Is Not Answering','ressentiment':'Your Morality Is Just Revenge','the false self':'The Person They Love Is Not You','social performance':'Modern Life Is a Performance','emotional debt':'Being Saved Makes You Resent Them','therapy culture':'Therapy Culture Is Making You Impossible to Love','AI companions':'AI Companions Reveal Something Disturbing','AI girlfriends':'Men Are Choosing AI Girlfriends Who Never Say No','normies':'How to Stop Being a Normie','the mask':"You're Afraid of Being Seen",'projection':'You Hate What You Buried','repetition compulsion':'You Keep Choosing the Same Pain','learned helplessness':"You're Not Lazy. You Learned Helplessness",'coercive control':"This Isn't Love. It's Coercive Control",'loneliness':'You Feel Lonely Around People','superstition':'Smart People Are Still Superstitious'};
+ if(map[c])return map[c];
+ if(t&&t.length<=44&&/\byou\b|your|not |never|stop/i.test(t))return pkgTitleCase(t);
+ return 'The Hidden Cost of '+pkgTitleCase(c);
+}
+function pkgScoreTitle(title,d){
+ let s=0;const why=[];
+ const low=title.toLowerCase();
+ if(d.thinker&&low.includes(d.thinker.split(' ').pop().toLowerCase())){s+=16;why.push('named thinker = search rent')}
+ else if(PKG_CONCEPTS.some(c=>low.includes(c))){s+=11;why.push('named concept = searchable')}
+ else why.push('NO named subject — invisible to search');
+ if(/explained|philosophy of|psychology of/.test(low)){s+=8;why.push('winner structure')}
+ if(/\byou\b|your/.test(low)){s+=7;why.push('accuses the viewer')}
+ if(/owe nothing|never|not |isn't|stop|hate|lies|fake|perform|trap|cost|disturbing|impossible|destroying/.test(low)){s+=6;why.push('defence trigger')}
+ if(title.length<=60){s+=3;why.push('fits mobile')}else if(title.length>72){s-=6;why.push('truncates on mobile')}
+ if(PKG_MOOD.some(m=>low.includes(m))){s-=8;why.push('abstract mood word — nobody defends a mood')}
+ if(/^why you/i.test(title)&&!d.thinker){s=Math.min(s,14);why.push('generic Why You hook — proven 0.6-2.5% CTR shape')}
+ if(!d.thinker&&!PKG_CONCEPTS.some(c=>low.includes(c)))s=Math.min(s,16);
+ return {score:Math.max(0,Math.min(40,s)),why};
+}
+function pkgTitles(d,topic,extra){
+ const hook=pkgHookPhrase(d,topic),c=pkgTitleCase(d.concept),th=d.thinker;
+ let list=[];
+ if(th){
+  list=[hook+' - '+th, th+' Explained', 'The Philosophy of '+c+' - '+th,
+        (d.work&&d.work!==d.concept?th+"'s "+pkgTitleCase(d.work)+' Explained':'The Psychology of '+c+' - '+th),
+        'Why '+th+' Was Right About '+c];
+ }else{
+  list=['The Psychology of '+c, hook, 'The Philosophy of '+c, c+' Explained', 'Why '+c+' Is Running Your Life'];
+ }
+ if(extra)list=[...extra,...list];
+ const seen=new Set(),out=[];
+ for(const t of list){const k=t.toLowerCase();if(seen.has(k)||t.length<12)continue;seen.add(k);
+  const sc=pkgScoreTitle(t,d);out.push({title:t,score:sc.score,why:sc.why});if(out.length>=8)break}
+ out.sort((a,b)=>b.score-a.score);
+ return out.slice(0,5).map((v,i)=>({...v,kill:i===0?'WINNER — highest search rent + defence trigger':(v.why.find(w=>/NO named|generic|mood|truncates/.test(w))||'weaker defence trigger / less search rent than the winner')}));
+}
+function pkgThumbConcepts(d,title,extra){
+ const low=(d.concept+' '+title).toLowerCase();
+ const pref=/mask|seen|perform|fake/.test(low)?0:/debt|owe|saved|resent/.test(low)?1:/mirror|self|identity/.test(low)?2:/watch|panopticon|control|police/.test(low)?3:/lost|map|direction/.test(low)?8:/read|book|sartre/.test(low)?5:-1;
+ let hooks=PKG_ACCUSE.filter(a=>!title.toLowerCase().includes(a[0].toLowerCase().replace(/[^a-z ]/g,'')));
+ const rel=/perform|bad faith|mask|seen|fake/.test(low)?['performance','exposure']: /debt|owe|saved|resent/.test(low)?['debt']: /lost|map/.test(low)?['lost']: /control|panopticon|program/.test(low)?['control']: /love|girlfriend|companion/.test(low)?['love','unreal']: /lonely/.test(low)?['lonely']: /lie|lying|brain/.test(low)?['lying']: [];
+ hooks.sort((a,b)=>(rel.includes(b[1])?1:0)-(rel.includes(a[1])?1:0));
+ if(extra&&extra.length)hooks=[...extra.map(h=>[String(h).toUpperCase().trim(),'accusation']),...hooks];
+ const out=[],usedObj=new Set(),usedHook=new Set();
+ for(let i=0;i<hooks.length&&out.length<5;i++){
+  if(usedHook.has(hooks[i][0]))continue;usedHook.add(hooks[i][0]);
+  const words=hooks[i][0].split(/\s+/).filter(Boolean);
+  let oi=pref>=0&&i===0?pref:(i*3+1)%PKG_OBJECTS.length;
+  while(usedObj.has(oi))oi=(oi+1)%PKG_OBJECTS.length;usedObj.add(oi);
+  const bg=PKG_BGS[out.length%PKG_BGS.length];
+  const overlap=words.filter(w=>title.toUpperCase().includes(w.replace(/[^A-Z]/g,''))&&w.length>3).length;
+  let score=40;
+  if(words.length>3)score=Math.min(score,22);
+  if(overlap>=2)score=Math.min(score,24);else if(overlap===1)score-=7;
+  if(words.length===2)score-=2;
+  if(/YOU|YOUR|NOBODY|STOP/.test(hooks[i][0]))score+=0;else score-=4;
+  const readability=words.length<=3?96:55;
+  out.push({words:hooks[i][0],object:PKG_OBJECTS[oi][0],objectDesc:PKG_OBJECTS[oi][1],bg:bg[0],bgDark:bg[1],accent:bg[2],
+   defence:hooks[i][1],score:Math.max(0,score),readability,
+   kill:words.length>3?'KILLED: 4+ words — unreadable at stamp size':overlap>=2?'KILLED: repeats the title — wasted second hook':out.length===0?'WINNER — pure accusation, zero title overlap':'strong, but weaker defence trigger than the winner',
+   prompt:'YouTube thumbnail 16:9, dark construct aesthetic. Ezra mascot small in bottom-left corner pointing at the scene: angular grey hair, grey split face, wide glowing red trapezoid visor glasses always on, black suit, green triangle shirt. Scene dominates right side: '+PKG_OBJECTS[oi][1]+'. '+bg[0]+' background, high contrast. Huge bold white text top-right, only these words: "'+hooks[i][0]+'" with black outline, readable at tiny mobile size. No other text, no centre mascot, no busy collage.'});
+ }
+ out.sort((a,b)=>b.score-a.score);
+ out.forEach((v,i)=>{if(i===0&&!/KILLED/.test(v.kill))v.kill='WINNER — pure accusation, zero title overlap'});
+ return out;
+}
+function pkgDescription(d,title,script){
+ const sents=scriptSentences(script).map(s=>s.trim()).filter(Boolean);
+ const first=sents[0]||title;
+ const subject=d.thinker?d.thinker+' on '+d.concept:d.concept;
+ const words=script.split(/\s+/).filter(Boolean).length,mins=Math.max(1,words/145);
+ const beats=['The accusation','The mechanism','Where it shows up in your life','The verdict'];
+ const chapters=beats.map((b,i)=>{const t=Math.floor(mins*60*i/beats.length);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+' '+b}).join('\n');
+ const desc=first+'\n'+pkgTitleCase(subject)+' — explained through the script running your life.\n\n'
+  +(sents.slice(1,4).join(' ')||'One named idea, one uncomfortable recognition, one verdict.')+'\n\n'
+  +'Knowing this changes nothing. The Spook Audit makes you catch it live for 14 days — 10-minute minimum day, no therapy-speak: '+PKG_BOOK+'\n\n'
+  +'CHAPTERS\n'+chapters+'\n\n'
+  +'Where does this show up in your life? Answer honestly in the comments.\n\n'
+  +'Ezra — philosophy and psychology for people who see through the performance and do it anyway.';
+ const pinned='Be honest: where did this catch you? The 14-day audit that makes you catch the script live: '+PKG_BOOK;
+ const tags=[d.thinker,d.concept,d.work,'philosophy','psychology','ezra philosophy'].filter(Boolean)
+  .map(t=>String(t).toLowerCase().replace(/[^a-z0-9 ]/g,'').trim()).filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,12);
+ return {description:desc,pinned,tags,chapters};
+}
+async function pkgBuild(){
+ const script=$('tx').value.trim(),topic=$('pkgTopic')?.value.trim()||'',override=$('pkgThinker')?.value.trim()||'';
+ const d=pkgDetect(script,topic,override);
+ let extraTitles=null,extraHooks=null;
+ if(($('gkey')?.value.trim()||$('orkey')?.value.trim())&&script){
+  try{
+   const raw=await ask('Ruthless YouTube packaging for Ezra @ezraphilosophy. LAW: 14/15 winners name a thinker/work/concept, 10/15 say Explained, CTR 4.5-15.3%; generic Why You hooks get 0.6-2.5%. Viewer must feel accused and defend themselves. Named subject: '+(d.thinker||'none detected')+', concept: '+d.concept+'. Return ONLY JSON {"titles":[5 titles, winner structures only: Hook - Thinker / Thinker Explained / The Philosophy or Psychology of X, max 60 chars, honest payoff, no mood words],"hooks":[5 thumbnail accusations, MAX 3 WORDS each, never repeat title words]}. SCRIPT:\n'+script.slice(0,12000),true);
+   const data=JSON.parse(raw.match(/\{[\s\S]*\}/)[0]);
+   extraTitles=(data.titles||[]).filter(t=>typeof t==='string');extraHooks=(data.hooks||[]).filter(h=>typeof h==='string');
+  }catch(e){console.warn('Packaging AI fallback:',e)}
+ }
+ const titles=pkgTitles(d,topic,extraTitles);
+ const thumbs=pkgThumbConcepts(d,titles[0].title,extraHooks);
+ const meta=pkgDescription(d,titles[0].title,script);
+ const synergy=Math.max(0,20-(thumbs[0].words.split(/\s+/).filter(w=>titles[0].title.toUpperCase().includes(w.replace(/[^A-Z]/g,''))&&w.length>3).length*8));
+ let total=titles[0].score+thumbs[0].score+synergy;
+ const caps=[];
+ if(!d.thinker){total=Math.min(total,49);caps.push('CAPPED 49: no named thinker — add one or accept no search rent')}
+ if(thumbs[0].words.split(/\s+/).length>3){total=Math.min(total,59);caps.push('CAPPED 59: thumbnail over 3 words')}
+ if(synergy<12){total=Math.min(total,59);caps.push('CAPPED 59: thumbnail repeats title')}
+ const verdict=total>=85?'SHIP IT. Search rent + accusation + clean synergy.':total>=70?'Strong. One weak leg — check the kill reasons.':total>=50?'Mediocre. This is how you get 1% CTR. Fix the caps.':'DEAD PACKAGE. Do not upload this. Named subject or nothing.';
+ pkgLast={d,titles,thumbs,meta,total,synergy,caps,verdict};
+ return pkgLast;
+}
+function pkgDrawObject(kind,accent){
+ x.save();x.translate(W*.70,H*.60);
+ x.strokeStyle=accent;x.fillStyle='#e9efe9';x.lineWidth=20;x.lineJoin='round';
+ if(kind==='mask'){x.beginPath();x.moveTo(0,-330);x.quadraticCurveTo(300,-270,255,80);x.lineTo(0,330);x.lineTo(-255,80);x.quadraticCurveTo(-300,-270,0,-330);x.fill();x.strokeStyle='#080b09';x.stroke();
+  x.fillStyle='#080b09';x.fillRect(-175,-95,105,34);x.fillRect(70,-95,105,34);
+  x.strokeStyle='#ff2440';x.lineWidth=26;x.beginPath();x.moveTo(0,-300);x.lineTo(45,-80);x.lineTo(-40,40);x.lineTo(50,175);x.stroke();}
+ else if(kind==='chain'){x.strokeStyle='#d8d2c4';x.lineWidth=64;x.lineCap='round';
+  for(let i=0;i<5;i++){x.beginPath();x.ellipse(-260+i*125,Math.sin(i*1.3)*40,100,46,-.45,0,Math.PI*2);x.stroke()}
+  x.fillStyle='#ffb020';x.fillRect(-95,60,190,170);x.strokeStyle='#080b09';x.lineWidth=14;x.strokeRect(-95,60,190,170);
+  x.beginPath();x.arc(0,60,72,Math.PI,0);x.lineWidth=34;x.strokeStyle='#d8d2c4';x.stroke();
+  x.fillStyle='#080b09';x.beginPath();x.arc(0,140,26,0,Math.PI*2);x.fill();x.fillRect(-11,140,22,55);}
+ else if(kind==='mirror'){x.beginPath();x.ellipse(0,0,240,330,0,0,Math.PI*2);x.fillStyle='#0a1420';x.fill();x.strokeStyle=accent;x.lineWidth=26;x.stroke();
+  x.strokeStyle='#ff2440';x.lineWidth=16;x.beginPath();x.moveTo(-60,-320);x.lineTo(30,-90);x.lineTo(-90,60);x.lineTo(70,320);x.stroke();
+  x.beginPath();x.moveTo(30,-90);x.lineTo(210,-160);x.moveTo(-90,60);x.lineTo(-220,150);x.stroke();}
+ else if(kind==='eye'){x.beginPath();x.moveTo(-340,0);x.quadraticCurveTo(0,-300,340,0);x.quadraticCurveTo(0,300,-340,0);x.fill();x.strokeStyle='#080b09';x.stroke();
+  x.fillStyle=accent;x.beginPath();x.arc(0,0,130,0,Math.PI*2);x.fill();x.fillStyle='#080b09';x.beginPath();x.arc(0,0,58,0,Math.PI*2);x.fill();}
+ else if(kind==='door'){x.fillStyle='#050505';x.fillRect(-190,-350,380,700);x.strokeStyle=accent;x.lineWidth=26;x.strokeRect(-190,-350,380,700);
+  x.fillStyle=accent;x.beginPath();x.arc(130,0,24,0,Math.PI*2);x.fill();
+  const g=x.createLinearGradient(-190,0,190,0);g.addColorStop(0,'transparent');g.addColorStop(1,'rgba(255,255,255,.35)');x.fillStyle=g;x.fillRect(-190,-350,380,700);}
+ else if(kind==='book'){x.fillRect(-260,-320,520,640);x.strokeStyle='#080b09';x.strokeRect(-260,-320,520,640);
+  x.fillStyle='#080b09';x.fillRect(-260,-320,60,640);
+  x.fillStyle='#fff';x.beginPath();x.ellipse(-70,-60,85,45,0,0,Math.PI*2);x.ellipse(110,-60,85,45,0,0,Math.PI*2);x.fill();
+  x.fillStyle='#ff2440';x.beginPath();x.arc(-70,-60,24,0,Math.PI*2);x.arc(110,-60,24,0,Math.PI*2);x.fill();
+  x.strokeStyle='#080b09';x.lineWidth=16;x.beginPath();x.moveTo(-110,150);x.quadraticCurveTo(20,90,150,150);x.stroke();}
+ else if(kind==='strings'){x.strokeStyle='#e9efe9';x.lineWidth=10;
+  [[-260,-420,-120,60],[0,-420,0,20],[260,-420,130,60],[-130,-420,-40,180],[150,-420,60,190]].forEach(l=>{x.beginPath();x.moveTo(l[0],l[1]);x.lineTo(l[2],l[3]);x.stroke()});
+  x.fillStyle='#0a0a0a';x.beginPath();x.arc(0,120,80,0,Math.PI*2);x.fill();x.strokeStyle=accent;x.lineWidth=14;x.stroke();
+  x.beginPath();x.moveTo(0,200);x.lineTo(0,380);x.moveTo(0,250);x.lineTo(-170,330);x.moveTo(0,250);x.lineTo(170,330);x.stroke();}
+ else if(kind==='cage'){x.strokeStyle='#cfd8cf';x.lineWidth=22;
+  for(let i=-3;i<=3;i++){x.beginPath();x.moveTo(i*95,-330);x.lineTo(i*95+(i>0?60:-60),330);x.stroke()}
+  x.strokeStyle=accent;x.strokeRect(-330,-350,660,700);
+  x.strokeStyle='#ff2440';x.lineWidth=30;x.beginPath();x.moveTo(120,330);x.lineTo(330,120);x.stroke();}
+ else if(kind==='pin'){x.fillStyle='#2e7bff';x.beginPath();x.arc(0,-120,190,0,Math.PI*2);x.fill();
+  x.beginPath();x.moveTo(-135,20);x.lineTo(0,360);x.lineTo(135,20);x.closePath();x.fill();
+  x.fillStyle='#fff';x.beginPath();x.arc(0,-120,82,0,Math.PI*2);x.fill();
+  x.strokeStyle='#ff2440';x.lineWidth=18;x.beginPath();x.moveTo(-300,360);x.lineTo(-60,300);x.lineTo(90,375);x.lineTo(320,310);x.stroke();}
+ else{x.fillRect(-280,-330,560,660);x.strokeStyle='#080b09';x.strokeRect(-280,-330,560,660);
+  x.fillStyle='#46574e';for(let i=0;i<5;i++)x.fillRect(-220,-220+i*85,380-(i%2)*110,26);
+  x.save();x.rotate(-.22);x.strokeStyle='#ff2440';x.lineWidth=20;x.strokeRect(-240,-70,480,150);
+  x.fillStyle='#ff2440';x.font='900 92px Impact,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('DELETED?',0,8);x.restore();}
+ x.restore();
+}
+function pkgDrawThumb(concept){
+ size(false);
+ const bg=x.createLinearGradient(0,0,W,H);bg.addColorStop(0,concept.bgDark);bg.addColorStop(.55,'#020b07');bg.addColorStop(1,'#000');
+ box(0,0,W,H,bg);rain(3.2);
+ const glow=x.createRadialGradient(W*.70,H*.55,20,W*.70,H*.55,W*.45);
+ glow.addColorStop(0,concept.accent+'55');glow.addColorStop(1,'transparent');box(0,0,W,H,glow);
+ pkgDrawObject(concept.object,concept.accent);
+ if(typeof hero!=='function')throw Error('Ezra mascot renderer unavailable');
+ hero(W*.175,H*1.03,1.0,1.2,'point',.82,24);
+ const words=concept.words.toUpperCase().split(/\s+/).slice(0,3);
+ const lines=[];let row='';
+ x.font='900 170px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+ for(const w of words){const t=row?row+' '+w:w;if(x.measureText(t).width>W*.58&&row){lines.push(row);row=w}else row=t}
+ if(row)lines.push(row);
+ const lineH=Math.min(190,560/Math.max(1,lines.length)),top=H*.30-(lines.length-1)*lineH/2;
+ lines.forEach((line,i)=>{const y=top+i*lineH;x.textAlign='left';x.textBaseline='middle';
+  x.font='900 '+lineH*.9+'px Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif';
+  x.lineJoin='round';x.lineWidth=34;x.strokeStyle='#000';x.shadowColor=concept.accent;x.shadowBlur=26;
+  x.strokeText(line,W*.36,y,W*.60);x.shadowBlur=0;
+  x.fillStyle=i===lines.length-1?'#ff263f':'#f5f4ed';x.fillText(line,W*.36,y,W*.60);});
+ const v=x.createRadialGradient(W*.5,H*.48,H*.25,W*.5,H*.48,W*.8);
+ v.addColorStop(0,'transparent');v.addColorStop(1,'rgba(0,0,0,.55)');box(0,0,W,H,v);
+ x.strokeStyle=concept.accent;x.lineWidth=10;x.strokeRect(10,10,W-20,H-20);
+}
+async function pkgThumbBlob(concept){
+ pkgDrawThumb(concept);
+ const o=new OffscreenCanvas(1280,720);o.getContext('2d').drawImage(C,0,0,1280,720);
+ return o.convertToBlob({type:'image/png'});
+}
+function pkgKitText(p){
+ return 'CTR PACKAGE SCORE: '+p.total+'/100 — '+p.verdict+(p.caps.length?'\n'+p.caps.join('\n'):'')
+ +'\n\nRECOMMENDED TITLE:\n'+p.titles[0].title
+ +'\n\nALL TITLES (ranked, kill reasons):\n'+p.titles.map((t,i)=>(i+1)+'. ['+t.score+'/40] '+t.title+' — '+t.kill).join('\n')
+ +'\n\nTHUMBNAILS (ranked):\n'+p.thumbs.map((t,i)=>(i+1)+'. ['+t.score+'/40] "'+t.words+'" | '+t.objectDesc+' | '+t.bg+' bg | defence: '+t.defence+' | readability '+t.readability+'% — '+t.kill+'\n   Image prompt: '+t.prompt).join('\n')
+ +'\n\nA/B TEST: thumbnail-1.png vs thumbnail-2.png. Judge after a few hundred impressions. CTR under 4% = package failed, repackage.\n'
+ +'\nDESCRIPTION:\n'+p.meta.description
+ +'\n\nPINNED COMMENT:\n'+p.meta.pinned
+ +'\n\nTAGS:\n'+p.meta.tags.join(', ');
+}
+const pkgBaseThumb=thumb;
+thumb=async(dir,open,id)=>{
+ const p=await pkgBuild();generatedMetadata={titles:p.titles.map(t=>t.title),hooks:p.thumbs.map(t=>t.words),description:p.meta.description,hashtags:p.meta.tags};
+ $('title').value=p.titles[0].title.slice(0,40);thumbnailHooks=p.thumbs.map(t=>t.words);
+ for(let i=0;i<p.thumbs.length;i++){
+  const f=await open('thumbnail-'+(i+1)+'.png');await f.write(await pkgThumbBlob(p.thumbs[i]));await f.close();
+ }
+ const o=await open('upload-kit.txt');await o.write(pkgKitText(p));await o.close();
+ if($('kit'))$('kit').value=pkgKitText(p);
+ brain.videos.push({title:p.titles[0].title,len:dur,thesis:brain.director&&brain.director.lastFilm?brain.director.lastFilm.thesis:'',timeline:scenes.map(c=>[c.s,c.cyberType||c.place]),sceneData:scenes.map(c=>({start:c.s,environment:c.cyberType||c.place,camera:c.camera,motif:c.motif,meaning:c.directorMeaning})),metrics:{}});
+ brain.videos=brain.videos.slice(-100);
+ for(const i of brain.ideas)if(scenes.some(c=>c.custom===i.spec))i.used=true;
+ await saveBrain();listVideos();
+};
+createMetadata=async()=>{const p=pkgLast||await pkgBuild();return {titles:p.titles.map(t=>t.title),hooks:p.thumbs.map(t=>t.words),description:p.meta.description,hashtags:p.meta.tags}};
+/* Packaging panel UI — same green mono aesthetic, nothing else touched. */
+(function pkgPanel(){
+ const host=document.createElement('section');host.id='pkgPanel';
+ host.innerHTML='<h2>RUTHLESS PACKAGING</h2>'
+ +'<p>Titles, thumbnails, description scored against your winners: named thinker = search rent, thumbnail accuses in max 3 words. Generic hooks get capped and killed.</p>'
+ +'<label>Topic / hook (optional)<input id="pkgTopic" placeholder="e.g. pretending to read in public"></label>'
+ +'<label>Thinker override (optional, auto-detected from script)<input id="pkgThinker" placeholder="e.g. Sartre"></label>'
+ +'<button id="pkgGo" type="button">Build ruthless package</button>'
+ +'<button id="pkgDemo" type="button">Demo: Sartre</button>'
+ +'<p id="pkgScore" role="status"></p><div id="pkgOut"></div>'
+ +'<div id="pkgPreviews" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px"></div>'
+ +'<label>Description<textarea id="pkgDesc" rows="10"></textarea></label>'
+ +'<button id="pkgCopyDesc" type="button">Copy description</button>'
+ +'<label>Pinned comment<textarea id="pkgPinned" rows="3"></textarea></label>'
+ +'<button id="pkgCopyPinned" type="button">Copy pinned</button>'
+ +'<label>Tags<textarea id="pkgTags" rows="2"></textarea></label>'
+ +'<button id="pkgCopyTags" type="button">Copy tags</button>'
+ +'<button id="pkgAB" type="button">Download A/B thumbnails (top 2 PNG)</button>';
+ const kit=$('kit');if(kit&&kit.parentNode)kit.parentNode.after(host);else document.body.append(host);
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ async function render(){
+  $('pkgScore').textContent='Scoring…';
+  const p=await pkgBuild();
+  $('pkgScore').textContent='CTR PACKAGE '+p.total+'/100 — '+p.verdict+(p.caps.length?' '+p.caps.join(' '):'');
+  $('pkgOut').innerHTML='<h3>Titles</h3>'+p.titles.map((t,i)=>'<p>'+(i+1)+'. <b>'+esc(t.title)+'</b> ['+t.score+'/40]<br>'+esc(t.kill)+'</p>').join('')
+   +'<h3>Thumbnails</h3>'+p.thumbs.map((t,i)=>'<p>'+(i+1)+'. <b>'+esc(t.words)+'</b> ['+t.score+'/40] '+esc(t.objectDesc)+', '+t.bg+' bg, defence: '+t.defence+', readability '+t.readability+'%<br>'+esc(t.kill)+'</p>').join('');
+  $('pkgDesc').value=p.meta.description;$('pkgPinned').value=p.meta.pinned;$('pkgTags').value=p.meta.tags.join(', ');
+  if($('kit'))$('kit').value=pkgKitText(p);
+  const prev=$('pkgPreviews');prev.innerHTML='';
+  for(let i=0;i<p.thumbs.length;i++){
+   pkgDrawThumb(p.thumbs[i]);
+   const cv=document.createElement('canvas');cv.width=640;cv.height=360;cv.style.width='100%';
+   cv.getContext('2d').drawImage(C,0,0,640,360);
+   const wrap=document.createElement('div');wrap.append(cv);
+   const b=document.createElement('button');b.type='button';b.textContent='Download thumbnail '+(i+1)+' PNG 1280×720';
+   b.onclick=async()=>{const blob=await pkgThumbBlob(p.thumbs[i]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='thumbnail-'+(i+1)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+   wrap.append(b);prev.append(wrap);
+  }
+  if(scenes.length)draw(dur*$('scrub').value/1000);
+ }
+ $('pkgGo').onclick=()=>render().catch(e=>$('pkgScore').textContent='Packaging failed: '+e.message);
+ $('pkgDemo').onclick=()=>{$('pkgTopic').value='pretending to read in public';$('pkgThinker').value='Sartre';
+  if(!$('tx').value.trim())$('tx').value="Think about the last book you read in public. How many pages did you actually absorb, and how many were for the room? Sartre called this bad faith: performing a role instead of being a person. You are not reading. You are auditioning. The waiter performs waiter, the reader performs reader, and the performance eats the person. Nobody is fooled, least of all you.";
+  render().catch(e=>$('pkgScore').textContent='Packaging failed: '+e.message)};
+ const copy=id=>async()=>{const el=$(id);el.select();try{await navigator.clipboard.writeText(el.value)}catch{document.execCommand('copy')}};
+ $('pkgCopyDesc').onclick=copy('pkgDesc');$('pkgCopyPinned').onclick=copy('pkgPinned');$('pkgCopyTags').onclick=copy('pkgTags');
+ $('pkgAB').onclick=async()=>{const p=pkgLast||await pkgBuild();
+  for(let i=0;i<2;i++){const blob=await pkgThumbBlob(p.thumbs[i]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='thumbnail-ab-'+(i+1)+'.png';a.click();await new Promise(r=>setTimeout(r,600))}};
+})();
+
 </script>
 </html>
