@@ -1510,8 +1510,6 @@ function cyberDraw(sc,lt){
  }
  x.restore();
  drawDirectorMetaphor(sc,lt);
- const title=(sc.motif||sc.directorAction||sc.directorText||'').toUpperCase().slice(0,64);
- if(title){x.save();x.globalAlpha=.78;x.font='bold 24px monospace';x.fillStyle=white;x.fillText('> '+title,70,H-58,W-140);x.restore()}
  if(cam==='overhead'){x.strokeStyle=cyan;x.lineWidth=5;x.strokeRect(70,70,W-140,H-140);for(let i=0;i<5;i++)x.strokeRect(110+i*35,110+i*35,W-220-i*70,H-220-i*70)}
  if(cam==='dutch'){x.strokeStyle=red;x.lineWidth=12;x.strokeRect(30,30,W-60,H-60)}
  const vignette=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.max(W,H)*.75);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'rgba(0,0,0,.65)');box(0,0,W,H,vignette);
