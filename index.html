@@ -369,7 +369,7 @@ async function prepare(){
 const RED='#ff1f3d',G2='#39ff7a';
 const wrap=(v,m)=>((v%m)+m)%m, clamp=v=>Math.max(0,Math.min(1,v));
 function size(tall){[W,H]=tall?[1080,1920]:[1920,1080];C.width=W;C.height=H}
-function txt(s,X,Y,sz,col='#fff',max=W*.9){x.font=`${sz}px ${FONT}`;x.textAlign='center';x.fillStyle=col;x.shadowColor='#000';x.shadowBlur=14;x.fillText(s,X,Y,max);x.shadowBlur=0;x.textAlign='left'}
+function txt(){/* Decorative scene labels are disabled. */}
 const tile=new OffscreenCanvas(256,256);
 {const g=tile.getContext('2d');g.fillStyle='#021a0a';g.fillRect(0,0,256,256);g.font='18px monospace';
 for(let i=0;i<14;i++)for(let j=0;j<14;j++){g.fillStyle=`hsl(140 100% ${14+rnd(i*31+j)*38}%)`;g.fillText(glyph(i*17+j),i*18.3,j*18.3+15)}}
@@ -1122,9 +1122,7 @@ world=(sc,lt)=>{const r=!sc.safe&&shotAt(sc.s),L=r?r.layers.map(flat).filter(Boo
  if(sc.i%9===0&&lt<1.5){const o=clamp((lt-.3)/1.1),w=W/2*(1-o*o);for(const X of [0,W-w]){box(X,0,w,H,'#2a2f36');box(X+w*.1,0,8,H,'#59616c');box(X+w*.9,0,8,H,'#15181c')}txt('FLOOR '+(7+sc.i*3),W/2,110,70,'#ff3148')}};
 const loadPlain=loadThings;
 loadThings=()=>{loadPlain();for(const h of brain.shots||[])for(const s of h.layers||[])if(!art.has(s)){const i=new Image();i.src=s;art.set(s,i)}};
-const CTAS=['SUBSCRIBE TO ESCAPE','COMMENT: ARE YOU AWAKE?','LIKE IF THIS HIT YOU','SHARE THIS WITH A SLEEPER'];
-const paintPlain=paint;
-paint=t=>{paintPlain(t);for(let at=20+rnd(videoSeed)*15,n=0;at<dur-6;at+=50+rnd(videoSeed+ ++n)*30)if(t>=at&&t<at+3){const X=W-640*clamp((t-at)*5)*clamp((at+3-t)*5);box(X,140,610,100,'#d70f2c');txt(CTAS[(n+videoSeed)%4],X+305,205,40,'#fff',570)}};
+/* Promotional CTA banners removed. No non-caption text is added over scenes. */
 /* Local AI directing runs automatically during scene preparation; remote API-key controls removed. */
 const cl=v=>Math.max(0,Math.min(1,v));
 // ===== CYBERNET LIBRARY =====
@@ -1459,8 +1457,7 @@ function cyberDraw(sc,lt){
  const horizon=H*.56,shift=(lt*110)%100;
  for(let i=-12;i<=12;i++){x.beginPath();x.moveTo(W/2+i*22,horizon);x.lineTo(W/2+i*155,H+30);x.stroke()}
  for(let i=0;i<9;i++){const yy=horizon+((i*82+shift)%520);x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke()}x.restore();
- x.save();x.globalAlpha=.25;x.font='18px monospace';
- for(let i=0;i<64;i++){const X=rr(i)*W,Y=(rr(i+71)*H+lt*(90+rr(i+3)*180))%(H+160)-80;x.fillStyle=i%5?green:red;x.fillText(i%3?'01':'0x',X,Y)}x.restore();
+ /* Abstract code-like geometry only; no floating text labels. */
  const panel=(X,Y,w,h,c=glow)=>{x.fillStyle='#010805dd';x.fillRect(X,Y,w,h);x.strokeStyle=c;x.lineWidth=3;x.strokeRect(X,Y,w,h);x.fillStyle=c;x.fillRect(X,Y,Math.min(w,70),5)};
  const node=(X,Y,r,c=glow)=>{x.shadowColor=c;x.shadowBlur=22;x.fillStyle=c;x.beginPath();x.arc(X,Y,r,0,Math.PI*2);x.fill();x.shadowBlur=0};
  const wire=(a,b,c=glow,w=3)=>{x.strokeStyle=c;x.lineWidth=w;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()};
